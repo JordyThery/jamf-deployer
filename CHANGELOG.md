@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.3
+
+- **OpenTofu 1.13.10 and jamfplatform 1.11.0 are built in** (were 1.13.9 and 1.10.0). OpenTofu 1.13.10 includes a security fix.
+
 ## 1.3.2 — 2026-11-28
 
 - Preview flags an adoption that would recreate an object: it is listed as Replace, with its field changes and a note that it gets a new Jamf ID. Return no longer deploys it, and on a production tenant deploying asks for the tenant’s name.
