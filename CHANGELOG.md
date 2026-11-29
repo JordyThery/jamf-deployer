@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.3
+## 1.3.3 — 2026-11-29
 
 - **OpenTofu 1.13.10 and jamfplatform 1.11.0 are built in** (were 1.13.9 and 1.10.0). OpenTofu 1.13.10 includes a security fix.
 
