@@ -25,3 +25,4 @@ Jamf Deployer.app/
 Jamf.Deployer.*.zip
 __pycache__/
 *.profraw
+hig-review/

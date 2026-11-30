@@ -95,6 +95,7 @@ What this app waits for from Apple, Jamf or Microsoft, or must recheck: see `WAT
 ## Releasing
 
 Before any of this, follow the release gate in JTKit/ROADMAP.md (release check, apple-design review, independent code review, Jordy's hand check).
+Apple HIG Review: before a minor or major release, and when screens are added or reworked, run `/apple-hig-review:review --areas accessibility,feedback-flows,layout-navigation` next to the apple-design review, after Jordy's go (rules in JTKit/ROADMAP.md, release gate).
 
 1. Bump `MARKETING_VERSION` and the build number and commit **before** Jordy archives. Any change to the code or `Catalog/` after signing means a new build number and a new signature.
 2. `embed-engine.sh` (last build phase, `ENABLE_USER_SCRIPT_SANDBOXING = NO` on the app target) copies the engine, arm64 provider zips, `Catalog/` and `Templates/` into Resources, and signs every Mach-O inside the provider zips with the Developer ID Application identity. Notarization inspects those zips; Xcode's export re-signing can't reach inside them.
