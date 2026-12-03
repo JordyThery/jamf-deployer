@@ -10,15 +10,15 @@
     "security-cloud"
   ],
   "permissions": [
-    "uem-connections:create",
-    "uem-connections:read",
-    "uem-connections:update",
-    "uem-connections:delete",
+    "uem-connect:create",
+    "uem-connect:read",
+    "uem-connect:update",
+    "uem-connect:delete",
     "activation-profiles:create",
     "activation-profiles:read",
     "activation-profiles:update",
     "activation-profiles:delete",
-    "tenant-id:read"
+    "m2m:read"
   ],
   "risk": "medium",
   "alwaysOn": false,
