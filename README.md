@@ -75,6 +75,60 @@ Download the latest zip from [Releases](https://github.com/JordyThery/jamf-deplo
 - **Team spaces share no credentials.** Each engineer signs in with their own Jamf API client or account, kept in their Keychain. Engine state is encrypted on each Mac with the team passphrase before it reaches the repository.
 - The app talks only to your Jamf tenants (including Jamf Cloud’s file storage when a block uploads a package), your Git remotes (Team Mode and Git catalog sources), GitHub (release and component-update checks, and update downloads), the Terraform registry and GitHub while it discovers objects for an export or adoption (to fetch the engine plugin, jamfplatform, jamfpro or jamfprotect, at the version built into the app), and HashiCorp’s release server when you agree to the Terraform download for capturing blocks and adoption.
 
+## Permissions
+
+Jamf Deployer works only with the permissions you give it: on the Jamf Platform API those of an API integration in Jamf Account, on the Jamf Pro API the privileges of an API role (or of the user account you sign in with), and for Jamf Protect the role of an API client in the Protect console. Connecting a tenant and **Test Connection** check the required Jamf Platform API and Jamf Pro API ones and name any that are missing. A missing optional one only affects the feature that needs it: a Day 0 row shows as unknown, a picker stays empty, or the block that needs it can’t deploy. Building blocks from a catalog list their own permissions in their detail view.
+
+### Jamf Platform API
+
+| Permission | Needed for | Endpoint |
+|---|---|---|
+| Categories — Read (`categories:read`) | **Required.** Connecting and Test Connection; existing categories in block settings | `GET pro/v1/categories` |
+| Scripts — Read (`scripts:read`) | **Required.** Connecting and Test Connection; spotting existing configuration | `GET pro/v1/scripts` |
+| Automated Device Enrollment connection — Read (`device-enrollment-program-instances:read`) | **Required.** Connecting and Test Connection; ADE token expiry, Day 0 status and public key | `GET pro/v1/device-enrollments` |
+| Volume purchasing — Read (`volume-purchasing-locations:read`) | **Required.** Connecting and Test Connection; Apps and Books token expiry, App Store blocks and pickers | `GET pro/v1/volume-purchasing-locations` |
+| Apps — Read (`applications:read`) | Optional. Cloud Services Connection check, App Catalog list, app blocks | `GET pro/v1/app-installers/titles` |
+| Apps — Create, Update, Delete (`applications:create`, `applications:update`, `applications:delete`) | Optional. Deploying the App Catalog and App Store blocks | `POST pro/v1/app-installers/deployments`, `POST proclassic/macapplications/…` |
+| Device groups — Read (`device-groups:read`) | Optional. Picking existing groups; the App Catalog block | `GET pro/v1/computer-groups`, `GET pro/v1/mobile-device-groups` |
+| UEM Connect configuration — Create, Read, Update, Delete (`uem-connect:create`, `uem-connect:read`, `uem-connect:update`, `uem-connect:delete`) | Optional. The Security Cloud block (Read alone with an existing connection) | `POST …/uem-connect` |
+| Activation profiles — Create, Read, Update, Delete (`activation-profiles:create`, `activation-profiles:read`, `activation-profiles:update`, `activation-profiles:delete`) | Optional. The Security Cloud block | `POST …/activation-profiles` |
+| M2M tenant ID — Read (`m2m:read`) | Optional. The Security Cloud block | `GET pro/v1/m2m/tenant-id` |
+| Jamf Cloud Distribution Service files — Create (`jamf-cloud-distribution-service-files:create`) | Optional. Captured blocks that upload a package | `POST pro/v1/jcds/files` |
+| Jamf Pro server URL — Read (`jss-url:read`) | Optional. Day 0 links into Jamf Pro | `GET pro/v1/jamf-pro-server-url` |
+| Self Service configuration — Read, Create (`self-service:read`, `self-service:create`) | Optional. Day 0 Self Service branding status, and setting it up | `GET pro/v1/self-service/branding/macos`, `POST …/branding/macos` |
+| Single Sign-On — Read (`sso-settings:read`) | Optional. Day 0 single sign-on status | `GET pro/v3/sso` |
+| Jamf Protect deployment — Read, Update (`jamf-protect-deployments:read`, `jamf-protect-deployments:update`) | Optional. Day 0 Jamf Protect link status and registration | `GET pro/v1/jamf-protect`, `POST …/jamf-protect/register` |
+| Automated Device Enrollment connection — Create (`device-enrollment-program-instances:create`) | Optional. Day 0 ADE token upload | `POST pro/v1/device-enrollments/upload-token` |
+| Volume purchasing — Create (`volume-purchasing-locations:create`) | Optional. Day 0 Apps and Books token upload | `POST pro/v1/volume-purchasing-locations` |
+
+### Jamf Pro API
+
+| Permission | Needed for | Endpoint |
+|---|---|---|
+| Read Categories | **Required.** Connecting and Test Connection; existing categories in block settings | `GET api/v1/categories` |
+| Read Scripts | **Required.** Connecting and Test Connection; spotting existing configuration | `GET api/v1/scripts` |
+| Read Device Enrollment Program Instances | **Required.** Connecting and Test Connection; ADE token expiry, Day 0 status and public key | `GET api/v1/device-enrollments` |
+| Read Volume Purchasing Locations | **Required.** Connecting and Test Connection; Apps and Books token expiry | `GET api/v1/volume-purchasing-locations` |
+| Read Smart Computer Groups, Read Static Computer Groups | Optional. Picking existing computer groups; the App Catalog block | `GET api/v1/computer-groups` |
+| Read Smart Mobile Device Groups, Read Static Mobile Device Groups | Optional. Picking existing mobile device groups | `GET api/v1/mobile-device-groups` |
+| Create Mac Applications, Read Mac Applications, Update Mac Applications, Delete Mac Applications | Optional. The App Catalog block | `POST api/v1/app-installers/deployments` |
+| Read JSS URL | Optional. Day 0 links into Jamf Pro | `GET api/v1/jamf-pro-server-url` |
+| Read Self Service Branding Configuration, Create Self Service Branding Configuration | Optional. Day 0 Self Service branding status, and setting it up | `GET api/v1/self-service/branding/macos`, `POST …/branding/macos` |
+| Read SSO Settings | Optional. Day 0 single sign-on status | `GET api/v3/sso` |
+| Read Jamf Protect Settings, Read Jamf Protect Deployments | Optional. Day 0 Jamf Protect link status | `GET api/v1/jamf-protect` |
+| Update Jamf Protect Settings | Optional. Day 0 Jamf Protect registration | `POST api/v1/jamf-protect/register` |
+| Create Device Enrollment Program Instances | Optional. Day 0 ADE token upload | `POST api/v1/device-enrollments/upload-token` |
+| Create Volume Purchasing Locations | Optional. Day 0 Apps and Books token upload | `POST api/v1/volume-purchasing-locations` |
+
+### Jamf Protect API client
+
+| Permission | Needed for | Endpoint |
+|---|---|---|
+| Read Only role | **Required.** For a tenant with a Jamf Protect connection: exporting Protect configuration and checking for changes | `POST …/app` (GraphQL reads) |
+| Write access to Plans, Telemetry, Action Configurations and Exception Sets | Optional. Deploying the Jamf Protect Baseline block | `POST …/app` (GraphQL create and update) |
+
+Full detail per building block and feature, Team Mode and Export as Terraform: [docs/permissions.md](docs/permissions.md).
+
 ## Building
 
 Open the project in Xcode 27 or later. Xcode resolves the [JTKit](https://github.com/JordyThery/JTKit) Swift package, the app’s only package dependency, on first open; `Package.resolved` also lists Microsoft’s MSAL, which JTKit depends on and which this app doesn’t link or ship. Run `Vendor/fetch.sh` once to download the engine, its plugins, jamformer and the Git state backend (each checked against a pinned checksum), then build the `Jamf Deployer` scheme. Capturing blocks from a tenant and adopting existing configuration optionally use HashiCorp Terraform, which the app downloads on first use with your consent (it is BUSL-licensed and never bundled).

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.4 — 2026-12-03
+
+- Requests Jamf Deployer sends to Jamf itself identify it by name and version, as Jamf recommends. Deploys, Previews and captures still identify as the built-in plug-ins and jamformer, which don't support adding the app's name yet.
+- When a server answers an error with a web page, the error message no longer shows the page’s code; the activity log still keeps the full answer.
+
 ## 1.3.3 — 2026-11-29
 
 - **OpenTofu 1.13.10 and jamfplatform 1.11.0 are built in** (were 1.13.9 and 1.10.0). OpenTofu 1.13.10 includes a security fix.
