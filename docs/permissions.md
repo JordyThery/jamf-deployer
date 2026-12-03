@@ -124,7 +124,7 @@ For tenants with a Jamf Protect connection, a second API client is created
 in the **Protect console** (not Jamf Pro) and entered in the connect wizard
 or Day 0 tab:
 
-- **Read-only role** is enough for connecting, exporting Protect
+- The **Read Only** role is enough for connecting, exporting Protect
   configuration and checking for changes.
 - The **Jamf Protect Baseline block** additionally needs a role that can
   manage plans, telemetry, action configurations and exception sets.
