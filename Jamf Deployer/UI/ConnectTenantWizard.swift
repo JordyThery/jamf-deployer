@@ -206,7 +206,8 @@ struct ConnectTenantWizard: View {
 
     // MARK: Step 2 — integration instructions
 
-    private static let requiredPermissions = [
+    /// The Platform permissions the wizard lists; the README test reads it.
+    static let requiredPermissions = [
         "categories:read",
         "scripts:read",
         "device-enrollment-program-instances:read",
