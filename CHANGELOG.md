@@ -19,6 +19,20 @@
 - Exported repositories check the state backend they download against a checksum stored in the repository, and use Terraform 1.16.6 unless `TERRAFORM_VERSION` says otherwise (before: the latest Terraform).
 - A refused sign-in now says plainly that the client ID or secret (or the username or password) isn’t accepted; the server’s technical answer is in the activity log.
 - Settings › Connections refuses a server address with a username or password in it, and the activity log no longer shows that part of an address.
+- Edit › Undo (⌘Z) and Redo now work for baseline changes: selecting blocks, applying a preset, removing or releasing a block, and the scope and category pickers. Once the tenant has been deployed since, Undo leaves it as it is.
+- When a tenant’s changes can’t be saved, a bar at the bottom of the window says so, with the reason and Try Again.
+- Building Blocks and the tenant page show why the building blocks couldn’t be loaded, with Try Again, instead of loading without end. Adopt and Export do the same when the list of object types can’t be read, and Adopt shows a spinner while it loads.
+- Day 0 Setup shows the reason when a step can’t be checked. When the API role isn’t allowed to read single sign-on, the Jamf Protect link or the Cloud Services Connection, it says so instead of showing the step as not set up.
+- Duplicate to My Blocks reports a copy that couldn’t be written and removes it, and says when the chosen folder can’t be used for your blocks.
+- Errors from Delete, Duplicate and Mark as Reviewed appear in the block’s window. Delete Block now moves the block folder to the Trash.
+- A secret block setting that the Keychain refuses to save shows a message under the field.
+- If joining a team space fails and this Mac’s own store can’t be put back, the message says where that store and its backup are and how to restore them.
+- Team Mode messages in Settings show whether they report a success or a failure.
+- The dashboard’s window title is now “Dashboard”, as in the sidebar and the View menu. Click a column heading to sort the dashboard or History.
+- The Needs Attention filter is also in the View menu, as Show Only Tenants That Need Attention. When nothing matches a search or the filter, the dashboard says so.
+- Adopt, Add a Custom Object, both app pickers and Export as Terraform can be resized.
+- VoiceOver: results and errors are announced (Day 0 steps, Team Mode, export, Force Unlock, Adopt, Roll Out, the demo catalog, preflight in the Connect wizard); section titles are headings; each preflight and Day 0 row reads as one item, name first; row buttons say which app, block or source they act on.
+- Column headings, the Export types and other labels use consistent title-style capitalization.
 
 ## 1.3.4 — 2026-12-03
 

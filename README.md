@@ -117,7 +117,8 @@ Full detail per building block and feature, Team Mode and Export as Terraform: [
 Every action on screen is also in the menu bar:
 
 - **File:** Connect a Tenant… (⌘N), Export as Terraform… (⇧⌘E)
-- **View:** Dashboard (⌘1), Building Blocks (⌘2), History (⌘3); a tenant’s Overview, Day 0 Setup and Export (⌥⌘1–3); Reload History; Show Technical Details; Show or Hide Sidebar
+- **Edit:** Undo and Redo (⌘Z, ⇧⌘Z) for baseline changes: selecting blocks, applying a preset, removing or releasing a block, scope and category
+- **View:** Dashboard (⌘1), Building Blocks (⌘2), History (⌘3); Show Only Tenants That Need Attention; a tenant’s Overview, Day 0 Setup and Export (⌥⌘1–3); Reload History; Show Technical Details; Show or Hide Sidebar
 - **Tenant:** Demo Mode; Check for Changes (⌘R), Check All Tenants (⇧⌘R), Preview Changes… (⌘P, where every deploy starts); Adopt Existing Configuration…, Add a Custom Object…, Baseline Updates…, Run Preflight; Update Client Secret…, Hand Over Tenant…, Remove Tenant…; Roll Out…; in Team Mode, Sync Now and Force Unlock…
 - **Catalog:** Manage Sources…, Add Git Catalog…
 - **Window:** Activity Log (⇧⌘L), every call to Jamf and every engine run as it happens
