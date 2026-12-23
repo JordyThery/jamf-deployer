@@ -13,8 +13,14 @@ SRC="${SRCROOT}"
 RESOURCES="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}"
 
 if [ ! -x "${SRC}/Vendor/opentofu/bin/tofu" ]; then
-  echo "warning: Vendor binaries missing — run Vendor/fetch.sh first (debug builds fall back to the repo copies)."
-  exit 0
+  # A Debug build falls back to the repo copies; any other build would ship
+  # an app without its engine.
+  if [ "${CONFIGURATION:-}" = "Debug" ]; then
+    echo "warning: Vendor binaries missing — run Vendor/fetch.sh first (debug builds fall back to the repo copies)."
+    exit 0
+  fi
+  echo "error: Vendor binaries missing — run Vendor/fetch.sh first. A ${CONFIGURATION:-non-Debug} build can't ship without the engine."
+  exit 1
 fi
 
 mkdir -p "${RESOURCES}/Vendor/opentofu/bin"

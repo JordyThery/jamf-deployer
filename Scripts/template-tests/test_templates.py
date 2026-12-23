@@ -115,6 +115,12 @@ class NewTenantTests(unittest.TestCase):
             self.assertIn("lower case letters", result.stderr)
             self.assertNotIn("gh was called", result.stderr)
 
+    def test_refuses_a_name_ending_in_plan(self):
+        result = self.run_script("contoso-plan")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("can't end in -plan", result.stderr)
+        self.assertNotIn("gh was called", result.stderr)
+
     def test_refuses_an_existing_tenant(self):
         result = self.run_script("alpha")
         self.assertEqual(result.returncode, 1)

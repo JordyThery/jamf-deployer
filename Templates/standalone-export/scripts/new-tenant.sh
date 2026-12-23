@@ -15,6 +15,8 @@ set -eu
 NAME="${1:?usage: scripts/new-tenant.sh <name>}"
 die() { echo "$1" >&2; exit 1; }
 echo "$NAME" | grep -Eq '^[a-z0-9][a-z0-9-]*$' || die "Use lower case letters, digits and hyphens, like contoso-production."
+# Each tenant also gets an Environment named <name>-plan; a name ending in -plan would share another tenant's.
+case "$NAME" in *-plan) die "A name can't end in -plan: that's the name of another tenant's plan Environment. Try ${NAME%-plan}-planning or similar.";; esac
 cd "$(git rev-parse --show-toplevel)"
 [ -d tenants/_template ] || die "tenants/_template is missing."
 [ ! -e "tenants/$NAME" ] || die "tenants/$NAME already exists."

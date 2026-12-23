@@ -310,7 +310,7 @@ public nonisolated enum WorkspaceGenerator {
                 case .number:
                     // Written unquoted, so only a plain number is accepted.
                     let trimmed = raw.trimmingCharacters(in: .whitespaces)
-                    guard trimmed.isEmpty || (Double(trimmed) != nil && trimmed.allSatisfy({ $0.isNumber || $0 == "." || $0 == "-" })) else {
+                    guard trimmed.isEmpty || Self.isHCLNumber(trimmed) else {
                         throw WorkspaceGeneratorError.invalidNumber(block: block.name, setting: setting.title, value: raw)
                     }
                     arguments.append(.init(key: setting.key, value: .setting(trimmed.isEmpty ? "null" : trimmed, type: "number")))
@@ -577,6 +577,12 @@ public nonisolated enum WorkspaceGenerator {
 
     public static func sanitized(_ id: String) -> String {
         id.replacingOccurrences(of: "-", with: "_")
+    }
+
+    /// A plain HCL number: digits, optionally a minus sign and a decimal
+    /// point with a digit on both sides (`.5` and `5.` aren't HCL numbers).
+    static func isHCLNumber(_ text: String) -> Bool {
+        text.wholeMatch(of: /-?[0-9]+(\.[0-9]+)?/) != nil
     }
 
     static func hclString(_ value: String) -> String {

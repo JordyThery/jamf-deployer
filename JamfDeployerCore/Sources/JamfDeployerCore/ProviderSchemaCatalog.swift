@@ -164,8 +164,7 @@ public nonisolated enum OverrideGenerator {
                 // (the same check WorkspaceGenerator applies); anything else
                 // becomes null rather than arbitrary HCL.
                 let trimmed = raw.trimmingCharacters(in: .whitespaces)
-                let isNumber = Double(trimmed) != nil
-                    && trimmed.allSatisfy { $0.isNumber || $0 == "." || $0 == "-" }
+                let isNumber = WorkspaceGenerator.isHCLNumber(trimmed)
                 lines.append("  \(attribute.name) = \(trimmed.isEmpty ? "0" : isNumber ? trimmed : "null")")
             case .stringList:
                 let items = raw.split(separator: ",").map {

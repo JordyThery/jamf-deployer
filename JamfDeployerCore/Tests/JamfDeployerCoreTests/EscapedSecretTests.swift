@@ -103,3 +103,18 @@ struct MixedScopeCaptureTests {
         #expect(!FileManager.default.fileExists(atPath: destination.appending(path: "blocks/captured-mixed").path))
     }
 }
+
+/// Number settings are written unquoted: only a plain HCL number passes,
+/// so a typo gets the app's "needs a number" sentence, not a syntax error.
+@Suite("Number settings")
+struct NumberSettingTests {
+    @Test(arguments: ["0", "5", "-1", "6.5", "-0.25", "1200"])
+    func plainNumbersPass(_ text: String) {
+        #expect(WorkspaceGenerator.isHCLNumber(text))
+    }
+
+    @Test(arguments: [".5", "5.", "-", "1e3", "5 ", "1.2.3", "١٢", "--1", ""])
+    func otherTextIsRefused(_ text: String) {
+        #expect(!WorkspaceGenerator.isHCLNumber(text))
+    }
+}

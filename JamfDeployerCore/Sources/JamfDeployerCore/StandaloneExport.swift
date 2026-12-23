@@ -58,6 +58,9 @@ public nonisolated enum StandaloneExport {
         }
         base = base.trimmingCharacters(in: CharacterSet(charactersIn: "-"))
         if base.isEmpty { base = "tenant" }
+        // Each tenant has a GitHub Environment named after it and one named
+        // `<slug>-plan`: a slug ending in -plan would share the other's.
+        if base.hasSuffix("-plan") { base += "-tenant" }
         var candidate = base
         var number = 2
         while taken.contains(candidate) {

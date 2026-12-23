@@ -2129,6 +2129,8 @@ struct StandaloneExportTests {
         #expect(StandaloneExport.slug(for: "Acme Corp (EU)", taken: []) == "acme-corp-eu")
         #expect(StandaloneExport.slug(for: "Acme Corp (EU)", taken: ["acme-corp-eu"]) == "acme-corp-eu-2")
         #expect(StandaloneExport.slug(for: "—", taken: []) == "tenant")
+        // A slug ending in -plan would share another tenant's plan Environment.
+        #expect(StandaloneExport.slug(for: "Contoso Plan", taken: ["contoso"]) == "contoso-plan-tenant")
         #expect(StandaloneExport.slug(for: "Zürich", taken: []) == "z-rich")
     }
 
