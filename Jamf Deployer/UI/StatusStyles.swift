@@ -14,9 +14,10 @@ extension View {
     }
 
     func statusRowAccessibility(title: String, status: String, detail: String) -> some View {
+        // all in the label: macOS doesn't expose a grouped element's value to
+        // every client, and VoiceOver reads the same words either way
         accessibilityElement(children: .ignore)
-            .accessibilityLabel(title)
-            .accessibilityValue(detail.isEmpty ? status : "\(status). \(detail)")
+            .accessibilityLabel(detail.isEmpty ? "\(title), \(status)" : "\(title), \(status). \(detail)")
     }
 }
 

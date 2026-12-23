@@ -127,14 +127,14 @@ final class DemoSmokeUITests: DeployerUITestCase {
         let run = mainWindow.buttons["Run Preflight"]
         scrollIntoView(run)
         tap(run, timeout: 10)
-        // a status row is one VoiceOver element: name as label, "status. detail" as value
+        // a status row is one VoiceOver element labelled "name, status. detail"
         XCTAssertTrue(anyContaining("Signed in to the Jamf Platform API.").waitForExistence(timeout: 30), "Credentials didn’t pass")
         // The button reads "Checking…" while the checks run.
         XCTAssertTrue(waitEnabled(mainWindow.buttons["Run Preflight"], timeout: 30), "The preflight didn’t finish")
         for title in ["Credentials", "Read categories", "Read scripts", "Read Automated Device Enrollment", "Read Apps and Books"] {
-            XCTAssertTrue(any(title).exists, "No preflight row \(title)")
+            XCTAssertTrue(anyContaining(title).exists, "No preflight row \(title)")
         }
-        let allowed = app.descendants(matching: .any).matching(NSPredicate(format: "value ENDSWITH '. Allowed.' OR value == 'Allowed.' OR label == 'Allowed.'")).count
+        let allowed = app.descendants(matching: .any).matching(NSPredicate(format: "label ENDSWITH '. Allowed.' OR label == 'Allowed.'")).count
         XCTAssertGreaterThanOrEqual(allowed, 4, "Not every permission row passed")
         XCTAssertFalse(anyContaining("Not allowed.").exists, "A permission row failed")
         XCTAssertFalse(anyContaining("Couldn’t check").exists, "A permission row couldn’t be checked")
