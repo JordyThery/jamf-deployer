@@ -44,7 +44,8 @@ public nonisolated enum AdoptSecrets {
         for match in SecretScan.exportMatches(directory) {
             for object in SecretScan.objectFindings([match.finding], in: directory) {
                 guard let address = object.address, selected.contains(address), !notSecret.contains(object.id) else { continue }
-                values.append(Located(value: match.value, object: object))
+                let value = extendedToClosingQuote(match.value, finding: match.finding, in: directory)
+                values.append(Located(value: value, object: object))
             }
         }
         return LocatedResult(values: values, notLocated: notLocated)
@@ -116,7 +117,7 @@ public nonisolated enum AdoptSecrets {
             }
             let name = BlockCapture.uniqueSecretKey(for: entry.object.objectName, taken: &usedNames)
             objectByName[name] = entry.object
-            variables.append(Variable(name: name, value: entry.value,
+            variables.append(Variable(name: name, value: keychainValue(entry.value, in: texts.map(\.1), inConfiguration: inConfiguration),
                                       objectDescription: entry.object.objectDescription, rule: entry.object.rule))
             if inConfiguration { hclReplacements.append((entry.value, name)) }
             for file in files { supportReplacements[file, default: []].append((entry.value, name)) }
@@ -150,6 +151,55 @@ public nonisolated enum AdoptSecrets {
             if let object = objectByName[variable.name] { notReplaced.append(object) }
         }
         return Replaced(variables: variables, notReplaced: notReplaced)
+    }
+
+    /// The value a located text stands for. In a `.tf` file it's written as
+    /// HCL: escaped in a quoted string, only template-escaped in a heredoc.
+    /// A support file holds it as it is. The engine takes the Keychain's
+    /// value literally, so it's kept unescaped.
+    static func keychainValue(_ text: String, in tfTexts: [String], inConfiguration: Bool) -> String {
+        guard inConfiguration else { return text }
+        for file in tfTexts where file.contains(text) {
+            var scanner = HCLScanner()
+            for line in file.components(separatedBy: "\n") {
+                let inHeredoc = scanner.isInHeredoc
+                _ = scanner.scan(line)
+                guard line.contains(text) else { continue }
+                return inHeredoc ? HCLStringValue.template(text) : HCLStringValue.quoted(text)
+            }
+        }
+        return HCLStringValue.quoted(text)
+    }
+
+    /// The scan's HCL rule stops a value at `\"` (in JSON text that closes
+    /// the string). In a configuration file it's an escaped quote inside the
+    /// value: the value runs on to the quote that really closes it, so no
+    /// tail of the secret stays in the store.
+    static func extendedToClosingQuote(_ value: String, finding: SecretFinding, in directory: URL) -> String {
+        guard finding.path.hasSuffix(".tf") || finding.path.hasSuffix(".tfvars"),
+              let text = try? String(contentsOf: directory.appending(path: finding.path), encoding: .utf8) else { return value }
+        let lines = text.components(separatedBy: "\n")
+        guard lines.indices.contains(finding.line - 1) else { return value }
+        let line = lines[finding.line - 1]
+        guard let range = line.range(of: value + "\\\"") else { return value }
+        var result = value
+        var index = line.index(range.lowerBound, offsetBy: value.count)
+        while index < line.endIndex {
+            let character = line[index]
+            if character == "\"" { return result }
+            if character == "\\" {
+                let next = line.index(after: index)
+                guard next < line.endIndex else { return value }
+                result.append(character)
+                result.append(line[next])
+                index = line.index(after: next)
+                continue
+            }
+            result.append(character)
+            index = line.index(after: index)
+        }
+        // no closing quote on the line: keep what the scan found
+        return value
     }
 
     static func fileCall(_ supportPath: String) -> String {

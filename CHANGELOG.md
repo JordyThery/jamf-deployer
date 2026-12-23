@@ -9,6 +9,7 @@
 - Cancel in the first seconds of a preview or check now stops it straight away, instead of leaving the tenant busy until the plan finishes.
 - In a team space, Deploy asks for a new preview when the tenant’s blocks or pending removals changed after the preview, for example by a teammate, instead of applying the older plan and clearing their change.
 - When a teammate removes a tenant from the team space, the next sync removes that tenant’s client secret or password and secret settings from this Mac’s Keychain. Its encrypted state backups and their passphrase stay.
+- Adopt keeps a secret with a backslash, a quote, a tab, `${` or several lines exactly as it is in Jamf. Before, the Keychain could get the escaped text, and the next deploy wrote that into Jamf.
 
 ## 1.3.4 — 2026-12-03
 

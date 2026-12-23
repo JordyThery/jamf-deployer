@@ -159,9 +159,11 @@ public nonisolated enum ExportedObjectInventory {
             .filter { referenced.contains($0.key) && isSensitive($0.value) }
             .sorted { $0.key < $1.key }
             .map { name, declaration in
-                var value = values[name]
+                // The files hold the value escaped; the engine takes an
+                // environment value literally, so the Keychain gets the value itself.
+                var value = values[name].map(HCLStringValue.quoted)
                 if value == nil, let match = declaration.firstMatch(of: /(?m)^\s*default\s*=\s*"(.*)"\s*$/) {
-                    value = String(match.1)
+                    value = HCLStringValue.quoted(String(match.1))
                 }
                 return SensitiveVariable(name: name, declaration: withoutDefault(declaration), value: value)
             }
