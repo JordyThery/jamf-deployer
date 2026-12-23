@@ -103,4 +103,17 @@ final class AppWorlds {
             $0.deployService.isBusy || $0.deployService.fleetCheckProgress != nil
         }
     }
+
+    /// What quitting now would interrupt, in either world: a write first.
+    /// Screen work (an export, discovery, Day 0, a rollout) counts as reading:
+    /// each of its writes goes through a deploy, which is caught above.
+    var quitBlocker: TenantDeployService.QuitBlocker? {
+        let blockers = [real, demoWorld].compactMap { $0?.deployService.quitBlocker }
+        if let writing = blockers.first(where: { if case .writing = $0 { true } else { false } }) { return writing }
+        if let reading = blockers.first { return reading }
+        if screenWork.isBusy {
+            return .reading("Work is running in the main window. Quitting now stops it.")
+        }
+        return nil
+    }
 }

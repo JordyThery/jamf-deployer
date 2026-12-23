@@ -4,6 +4,7 @@ import os
 
 @main
 struct MyApp: App {
+    @NSApplicationDelegateAdaptor(QuitGuard.self) private var quitGuard
     @State private var worlds: AppWorlds
     @State private var activityLog: ActivityLog
     @State private var terraform = TerraformManager()
@@ -23,6 +24,7 @@ struct MyApp: App {
         if demo.isSandbox { DemoSecretVault.keepEverythingInMemory() }
         let worlds = AppWorlds(demo: demo, activityLog: activityLog)
         _worlds = State(initialValue: worlds)
+        QuitGuard.worlds = worlds
         _activityLog = State(initialValue: activityLog)
         // Settings › Connections: always the real tenants (their own
         // tenant.json files and Keychain items, unchanged), also in demo mode
@@ -282,5 +284,43 @@ struct MyApp: App {
             .environment(componentUpdates)
             .environment(activityLog)
             .environment(worlds.demo)
+    }
+}
+
+/// Quit, from the menu, the Dock or a logout, while engine work runs: a
+/// deploy, a state move or a removal can't be interrupted, so Quit waits
+/// until it has finished; a preview or check can be stopped with Quit Anyway.
+@MainActor
+final class QuitGuard: NSObject, NSApplicationDelegate {
+    static weak var worlds: AppWorlds?
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let blocker = Self.worlds?.quitBlocker else { return .terminateNow }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        switch blocker {
+        case .writing(let reason):
+            alert.messageText = "Wait until it has finished?"
+            alert.informativeText = reason + " Jamf Deployer can quit by itself when it’s done."
+            alert.addButton(withTitle: "Quit When Done")
+            alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+            guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+            Task { @MainActor in
+                while case .writing = Self.worlds?.quitBlocker {
+                    try? await Task.sleep(for: .milliseconds(200))
+                }
+                sender.reply(toApplicationShouldTerminate: true)
+            }
+            return .terminateLater
+        case .reading(let reason):
+            alert.messageText = "Quit Jamf Deployer?"
+            alert.informativeText = reason
+            // no default button, so Return can't quit by accident
+            let quit = alert.addButton(withTitle: "Quit Anyway")
+            quit.hasDestructiveAction = true
+            quit.keyEquivalent = ""
+            alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+            return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+        }
     }
 }

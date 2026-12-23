@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Quitting while a deploy, a state move or a tenant removal runs now asks first and waits until it has finished, so no object is left in Jamf without a record and no tenant stays locked. Quitting during a preview or a check asks before stopping it.
+
 ## 1.3.4 — 2026-12-03
 
 - Requests Jamf Deployer sends to Jamf itself identify it by name and version, as Jamf recommends. Deploys, Previews and captures still identify as the built-in plug-ins and jamformer, which don’t support adding the app’s name yet.

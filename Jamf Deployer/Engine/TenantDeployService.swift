@@ -50,7 +50,8 @@ final class TenantDeployService {
 
     /// Engine phase and live apply progress, per tenant: previews and
     /// deploys of different tenants may run at the same time.
-    private var phases: [UUID: Phase] = [:]
+    /// Internal, not private, so the quit tests can set a deploy running.
+    var phases: [UUID: Phase] = [:]
     private var progressLines: [UUID: [String]] = [:]
 
     func phase(for tenantID: UUID) -> Phase { phases[tenantID] ?? .idle }
@@ -216,12 +217,44 @@ final class TenantDeployService {
         // the installed app may be running its own).
         if !isDemo && !TestRun.isUnitTestHost { StateBackendService.stopLeftoverBackend() }
         // The state backend is a child process; it must not outlive the app.
+        // While an engine still runs (Quit Anyway during a preview or check)
+        // it stays, so that run can still release its lock; the next launch
+        // stops it (`stopLeftoverBackend`).
         let backend = stateBackend
         NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
-        ) { _ in
-            MainActor.assumeIsolated { backend.stop() }
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard self?.isEngineWorkRunning != true else { return }
+                backend.stop()
+            }
         }
+    }
+
+    /// What quitting now would interrupt (Quit asks first).
+    enum QuitBlocker: Equatable {
+        /// A deploy, a state move or a removal writes: quitting would leave
+        /// objects in Jamf without a record, or a state half moved. Quit waits.
+        case writing(String)
+        /// A preview or check runs: nothing is written, but it is lost.
+        case reading(String)
+    }
+
+    /// Nil when nothing runs.
+    var quitBlocker: QuitBlocker? {
+        if phases.values.contains(.applying) {
+            return .writing("A deploy is running. Quitting now would leave objects in Jamf without a record of them, and the tenant locked.")
+        }
+        if isMovingState {
+            return .writing("A tenant’s state is being moved. Quitting now could leave it half moved.")
+        }
+        if !removingTenants.isEmpty {
+            return .writing("A tenant is being removed. Quitting now could leave it half removed.")
+        }
+        if !busyTenants.isEmpty || fleetCheckProgress != nil {
+            return .reading("A preview or check is running. Quitting now stops it; nothing is changed in Jamf.")
+        }
+        return nil
     }
 
     var isBusy: Bool {
