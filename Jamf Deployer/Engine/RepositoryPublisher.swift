@@ -67,7 +67,7 @@ nonisolated enum RepositoryPublisher {
     private static func git(_ tools: ToolDoorway, _ directory: URL, _ step: String, _ arguments: String...,
                             input: String? = nil) throws -> String {
         let output = try GitCommand.run(arguments, in: directory, input: input.map { Data($0.utf8) }, tools: tools)
-        guard output.status == 0 else { throw PublishError.git(step, output: output.text) }
+        guard output.status == 0 else { throw PublishError.git(step, output: output.message) }
         return output.text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

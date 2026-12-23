@@ -96,7 +96,7 @@ nonisolated enum GitCatalogManager {
     private static func git(_ arguments: [String], in directory: URL?, tools: ToolDoorway) throws -> String {
         let output = try GitCommand.run(arguments, in: directory, tools: tools)
         guard output.status == 0 else {
-            throw CatalogError.fetchFailed(output.text)
+            throw CatalogError.fetchFailed(output.message)
         }
         return output.text
     }

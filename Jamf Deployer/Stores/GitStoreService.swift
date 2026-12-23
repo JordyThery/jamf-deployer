@@ -668,8 +668,8 @@ actor GitStoreService {
             let output = try GitCommand.run(arguments, in: storeURL, input: input, tools: tools)
             guard output.status == 0 else {
                 // Only the subcommand: arguments can hold a remote URL with credentials.
-                logger.error("git \(arguments.first ?? "", privacy: .public) failed: \(output.text.prefix(200), privacy: .private)")
-                throw GitError.commandFailed(arguments.first ?? "", output: output.text)
+                logger.error("git \(arguments.first ?? "", privacy: .public) failed: \(output.message.prefix(200), privacy: .private)")
+                throw GitError.commandFailed(arguments.first ?? "", output: output.message)
             }
             return output.data
         }.value

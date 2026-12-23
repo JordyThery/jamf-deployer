@@ -25,7 +25,7 @@ enum TestGit {
         process.environment = environment
         let output = try GitCommand.run(process, input: nil)
         guard output.status == 0 else {
-            throw GitStoreService.GitError.commandFailed(arguments.first ?? "", output: output.text)
+            throw GitStoreService.GitError.commandFailed(arguments.first ?? "", output: output.message)
         }
         return output.text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -261,6 +261,38 @@ struct PipeTests {
         let output = try GitCommand.run(process, input: input)
         #expect(output.status == 0)
         #expect(output.data == input)
+    }
+
+    @Test("A warning on standard error never reads as an answer")
+    func warningsStayOutOfTheAnswer() throws {
+        let process = Process()
+        process.executableURL = URL(filePath: "/bin/sh")
+        // What git prints for a redirected address with an empty answer.
+        process.arguments = ["-c", "echo 'warning: redirecting to https://example.invalid/repo.git/' >&2"]
+        let output = try GitCommand.run(process, input: nil)
+        #expect(output.status == 0)
+        #expect(output.text.isEmpty)
+        #expect(output.message.contains("redirecting"))
+    }
+
+    @Test("A failure's message keeps both streams")
+    func failureMessageKeepsBothStreams() throws {
+        let process = Process()
+        process.executableURL = URL(filePath: "/bin/sh")
+        process.arguments = ["-c", "echo 'CONFLICT (content)'; echo 'error: could not apply' >&2; exit 1"]
+        let output = try GitCommand.run(process, input: nil)
+        #expect(output.status == 1)
+        #expect(output.message == "CONFLICT (content)\nerror: could not apply")
+    }
+
+    @Test("Large output on both streams doesn't stall", .timeLimit(.minutes(1)))
+    func bothStreamsLarge() throws {
+        let process = Process()
+        process.executableURL = URL(filePath: "/bin/sh")
+        process.arguments = ["-c", "head -c 300000 /dev/zero >&2; head -c 300000 /dev/zero"]
+        let output = try GitCommand.run(process, input: nil)
+        #expect(output.data.count == 300_000)
+        #expect(output.errors.count == 300_000)
     }
 
     @Test("A child that exits without reading its input doesn't take the app down")
