@@ -37,7 +37,7 @@ Blocks built into the app:
 | Security Cloud | `uem-connect`, `activation-profiles` (create/read/update/delete), `m2m:read`; `uem-connect:read` is enough with *Use the existing connection* |
 | Jamf Protect Baseline | none on the Platform client — see the Protect client below |
 
-Blocks in the [demo catalog](https://github.com/JordyThery/jamf-deployer-catalog) (release 1.2.0); a catalog you publish lists its own in each block:
+Blocks in the [demo catalog](https://github.com/JordyThery/jamf-deployer-catalog) (release 1.2.0, with the Mac Preferences and Privacy correction from its main branch); a catalog you publish lists its own in each block:
 
 | Block | Privileges |
 | --- | --- |
@@ -52,7 +52,7 @@ Blocks in the [demo catalog](https://github.com/JordyThery/jamf-deployer-catalog
 | FileVault Key Management, Mac Maintenance, Mac Provisioning | `scripts`, `policies` (create/read/update/delete) |
 | Fleet Foundation | `categories`, `device-groups`, `extension-attributes`, `self-service` (create/read/update/delete) |
 | Local Admin Password Rotation | `local-admin-passwords` (read/update) |
-| Mac Preferences and Privacy | `configuration-profiles` (create/read/update/delete), `jamf-connect-deployments` (create/read/update/delete) |
+| Mac Preferences and Privacy | `configuration-profiles` (create/read/update/delete), `jamf-connect-deployments` (read/update)¹ |
 | Mac Security, macOS Update Profiles, iPad and iPhone Restrictions | `configuration-profiles` (create/read/update/delete) |
 | macOS Version Groups, Mobile Device Groups | `device-groups` (create/read/update/delete) |
 | Microsoft Apps | `applications`, `configuration-profiles`, `restricted-software` (create/read/update/delete) |
@@ -63,6 +63,8 @@ Blocks in the [demo catalog](https://github.com/JordyThery/jamf-deployer-catalog
 | Saved Searches | `advanced-device-searches` (create/read/update/delete) |
 | Self Service App | `self-service` (read/update) |
 | Software Updates | `blueprints` (create/read/update/delete/deploy), `device-groups:read` |
+
+¹ Release 1.2.0 of the demo catalog also lists create and delete for Jamf Connect deployments, and the app shows them in the block’s details. Jamf Account doesn’t offer them: read and update are all the block needs.
 
 Picking an existing group or category in a block’s settings lists them
 with `device-groups:read` (computer groups, or mobile device groups for
