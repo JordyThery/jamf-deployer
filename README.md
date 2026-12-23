@@ -31,22 +31,16 @@ The fleet dashboard keeps every tenant’s sync state, baseline size and Apple t
 
 ![The fleet dashboard listing tenants with their sync status, baseline block count, last deploy and ADE and Apps and Books token expirations](docs/screenshot-dashboard.png)
 
-## Menus and shortcuts
+## Requirements
 
-Every action on screen is also in the menu bar:
+- macOS 15 or later, Apple silicon
+- A Jamf tenant on the Jamf Platform API gateway, with an API client (and optionally a Jamf Protect API client) — or, without Jamf Platform API access, a Jamf Pro API client or user account
+- Git, for the store’s version history and Team Mode: install the Xcode Command Line Tools (`xcode-select --install`)
+- Team Mode additionally needs a GitHub repository the team can push to, with Git credentials configured on each Mac
 
-- **File:** Connect a Tenant… (⌘N), Export as Terraform… (⇧⌘E)
-- **View:** Dashboard (⌘1), Building Blocks (⌘2), History (⌘3); a tenant’s Overview, Day 0 Setup and Export (⌥⌘1–3); Reload History; Show Technical Details; Show or Hide Sidebar
-- **Tenant:** Demo Mode; Check for Changes (⌘R), Check All Tenants (⇧⌘R), Preview Changes… (⌘P, where every deploy starts); Adopt Existing Configuration…, Add a Custom Object…, Baseline Updates…, Run Preflight; Update Client Secret…, Hand Over Tenant…, Remove Tenant…; Roll Out…; in Team Mode, Sync Now and Force Unlock…
-- **Catalog:** Manage Sources…, Add Git Catalog…
-- **Window:** Activity Log (⇧⌘L), every call to Jamf and every engine run as it happens
-- **Help:** Guided Tour, Graduating to Terraform
+## Installation
 
-## Updates and diagnostics
-
-- **Updates:** the app checks its GitHub releases once a day (Settings › Updates, where the daily check can be turned off), and **Check for Updates…** in the app menu checks now. When a newer version exists the app offers it, and downloads come only from the app’s own GitHub releases.
-- **Built-in tools:** Settings › Advanced lists the bundled OpenTofu, engine plugins, jamformer and Git state backend with their versions, and flags newer upstream releases (checked once a day). They change only with an app update.
-- **Create Support Bundle…** (Settings › Advanced) zips app and tool versions, team-sync status and the Activity Log, with device identifiers, usernames and IP addresses replaced by placeholders. Secrets, tenant records and tenant state are never included.
+Download the latest zip from [Releases](https://github.com/JordyThery/jamf-deployer/releases/latest), unzip it and drag Jamf Deployer to Applications. The engine and its plugins are inside the app; nothing else needs installing. [Getting Started](docs/getting-started.md) takes it from there. To look around first without a tenant, choose **Tenant › Demo Mode** (or **Try Demo Mode** in the empty sidebar).
 
 ## Documentation
 
@@ -55,17 +49,6 @@ Every action on screen is also in the menu bar:
 - **[Permissions](docs/permissions.md)** — the API client privileges each block and feature needs, scoped to least privilege
 - **[Team Mode](docs/team-mode.md)** — the shared repository, state backend and locks, the team passphrase, per-engineer credentials, joining and leaving
 - **[Graduating to Terraform](docs/graduating.md)** — the path from the app to running Terraform yourself: reading plans, one tenant on the command line, a Git repository with reviewed changes, and running a fleet. There is no lock-in
-
-## Installation
-
-Download the latest zip from [Releases](https://github.com/JordyThery/jamf-deployer/releases/latest), unzip it and drag Jamf Deployer to Applications. The engine and its plugins are inside the app; nothing else needs installing. [Getting Started](docs/getting-started.md) takes it from there.
-
-## Requirements
-
-- macOS 15 or later, Apple silicon
-- A Jamf tenant on the Jamf Platform API gateway, with an API client (and optionally a Jamf Protect API client) — or, without Jamf Platform API access, a Jamf Pro API client or user account
-- Git, for the store’s version history and Team Mode: install the Xcode Command Line Tools (`xcode-select --install`)
-- Team Mode additionally needs a GitHub repository the team can push to, with Git credentials configured on each Mac
 
 ## Security
 
@@ -128,6 +111,23 @@ Jamf Deployer works only with the permissions you give it: on the Jamf Platform 
 | Write access to Plans, Telemetry, Action Configurations and Exception Sets | Optional. Deploying the Jamf Protect Baseline block | `POST …/app` (GraphQL create and update) |
 
 Full detail per building block and feature, Team Mode and Export as Terraform: [docs/permissions.md](docs/permissions.md).
+
+## Menus and shortcuts
+
+Every action on screen is also in the menu bar:
+
+- **File:** Connect a Tenant… (⌘N), Export as Terraform… (⇧⌘E)
+- **View:** Dashboard (⌘1), Building Blocks (⌘2), History (⌘3); a tenant’s Overview, Day 0 Setup and Export (⌥⌘1–3); Reload History; Show Technical Details; Show or Hide Sidebar
+- **Tenant:** Demo Mode; Check for Changes (⌘R), Check All Tenants (⇧⌘R), Preview Changes… (⌘P, where every deploy starts); Adopt Existing Configuration…, Add a Custom Object…, Baseline Updates…, Run Preflight; Update Client Secret…, Hand Over Tenant…, Remove Tenant…; Roll Out…; in Team Mode, Sync Now and Force Unlock…
+- **Catalog:** Manage Sources…, Add Git Catalog…
+- **Window:** Activity Log (⇧⌘L), every call to Jamf and every engine run as it happens
+- **Help:** Guided Tour, Graduating to Terraform
+
+## Updates and diagnostics
+
+- **Updates:** the app checks its GitHub releases once a day (Settings › Updates, where the daily check can be turned off), and **Check for Updates…** in the app menu checks now. When a newer version exists the app offers it, and downloads come only from the app’s own GitHub releases.
+- **Built-in tools:** Settings › Advanced lists the bundled OpenTofu, engine plugins, jamformer and Git state backend with their versions, and flags newer upstream releases (checked once a day). They change only with an app update.
+- **Create Support Bundle…** (Settings › Advanced) zips app and tool versions, team-sync status and the Activity Log, with device identifiers, usernames and IP addresses replaced by placeholders. Secrets, tenant records and tenant state are never included.
 
 ## Building
 

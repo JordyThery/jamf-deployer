@@ -2,9 +2,11 @@
 
 From download to a deployed baseline in four steps.
 
+**Before you start:** a Mac with Apple silicon on macOS 15 or later, and Git, which comes with the Xcode Command Line Tools (`xcode-select --install`). The app keeps its tenants and their history in a local Git repository.
+
 ## 1. Install
 
-Download the latest release from the [releases page](https://github.com/JordyThery/jamf-deployer/releases/latest), unzip it and drag **Jamf Deployer** to Applications. The app is signed and notarized; everything it needs is inside.
+Download the latest release from the [releases page](https://github.com/JordyThery/jamf-deployer/releases/latest), unzip it and drag **Jamf Deployer** to Applications. The app is signed and notarized; the engine and its plugins are inside.
 
 On first launch a guided tour points out the main areas. Revisit it any time from **Help › Guided Tour**.
 
