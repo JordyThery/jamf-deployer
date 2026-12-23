@@ -232,6 +232,14 @@ nonisolated struct TenantSecrets: Sendable {
         blockSetting(blockID: Self.adoptedBlockID, key: name)
     }
 
+    /// Every item except the state passphrase (see `TenantStore.forgetCredentials`).
+    func deleteCredentials() {
+        platformClientSecret.delete()
+        protectClientSecret.delete()
+        engineerClientID.delete()
+        KeychainItem.deleteAll(service: "\(Self.bundleID).block-setting", accountPrefix: "\(tenantID.uuidString).")
+    }
+
     func deleteAll() {
         platformClientSecret.delete()
         protectClientSecret.delete()

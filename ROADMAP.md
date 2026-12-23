@@ -7,6 +7,7 @@ The agreed next steps, in order. Each item still needs Jordy's go-ahead before w
 3. **Name-collision warning in the baseline editor.** Preview already stops when a new object takes the name of one that exists in Jamf (Jamf Platform API tenants), but not when two selected blocks would both create the same name (STATUS, Composition). The editor warns before the preview, naming both blocks and the object.
 4. **In-app personal access token flow for Team Mode.** Today Team Mode needs Git credentials already set up on the Mac (gh, a credential helper or SSH). Designed, not built: sign in to GitHub from Settings › Team with a token kept in the Keychain, for Macs without those tools.
 5. **A Team Mode live test.** Team Mode is covered by unit tests only since 1.2 (nothing in a live run pushes to a repository). A live test against a private throwaway repository: create, check and restore through the state backend, a teammate's lock and Force Unlock, leave and join with the passphrase, tenant removal, backing up and restoring the real store around it.
+6. **Leftovers of tenants a teammate removed.** A sync now forgets such a tenant's sign-in secrets on this Mac, but keeps its state passphrase and folder: the local encrypted state backups may be the only copy left once the team space's state was deleted with it. A place in Settings that lists these leftovers (tenant name, backup dates) with Restore and Remove.
 
 ## Done
 

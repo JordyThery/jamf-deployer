@@ -28,9 +28,32 @@ final class TenantStore {
         load()
     }
 
-    /// Re-reads every tenant from disk — used after a team-space sync.
-    func reload() {
+    /// What happens to a tenant a teammate removed, once a sync took its
+    /// record away; replaceable in tests, which never touch the Keychain.
+    @ObservationIgnored var forgetRemoved: (UUID) -> Void = TenantStore.forgetCredentials
+
+    /// Re-reads every tenant from disk — used after a team-space sync. A
+    /// tenant whose record is gone now (a teammate removed it) loses its
+    /// sign-in secrets on this Mac (`forgetCredentials`). Returns those IDs.
+    @discardableResult
+    func reload() -> [UUID] {
+        let before = tenants.map(\.id)
         load()
+        // Gone means no record file at all: an unreadable one is kept.
+        let removed = before.filter { !FileManager.default.fileExists(atPath: recordURL(for: $0).path) }
+        removed.forEach(forgetRemoved)
+        return removed
+    }
+
+    /// The sign-in secrets of a tenant that's no longer in the store: client
+    /// secret or password, Protect secret, own client ID, secret block
+    /// settings, and the cached client. The state passphrase and the
+    /// tenant's folder stay: they're what opens this Mac's encrypted state
+    /// backups, which may be the only copy left once the team space's state
+    /// was deleted with the tenant.
+    nonisolated static func forgetCredentials(of id: UUID) {
+        TenantSecrets(tenantID: id).deleteCredentials()
+        TenantClients.shared.drop(id)
     }
 
     func tenant(id: UUID) -> Tenant? {
