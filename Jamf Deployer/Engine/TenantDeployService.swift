@@ -88,6 +88,9 @@ final class TenantDeployService {
     private var removingTenants: Set<UUID> = []
     /// State is moving between this Mac and the team space.
     private var isMovingState = false
+    /// An export with a remote is publishing its repository and handing
+    /// its tenants over (`exportRepository`). Internal for the quit tests.
+    var isPublishingExport = false
     /// Tenants whose state the last move into the team space copied there:
     /// the only local copies `retireLocalState(of:)` retires.
     private var stateMovedToTeam: Set<UUID> = []
@@ -255,6 +258,9 @@ final class TenantDeployService {
         }
         if !removingTenants.isEmpty {
             return .writing("A tenant is being removed. Quitting now could leave it half removed.")
+        }
+        if isPublishingExport {
+            return .writing("Tenants are being moved to their own repository. Quitting now could leave them managed both there and here.")
         }
         if !busyTenants.isEmpty || fleetCheckProgress != nil {
             return .reading("A preview or check is running. Quitting now stops it; nothing is changed in Jamf.")
@@ -645,6 +651,9 @@ final class TenantDeployService {
             states.append((slug, try StandaloneExport.stateForTerraform(state)))
         }
 
+        // From here on the tenants move: Quit waits until they have.
+        isPublishingExport = true
+        defer { isPublishingExport = false }
         // State lands before main, so the repository's first commit has
         // its state behind it; that commit skips the workflows.
         try await RepositoryPublisher.prepare(folder, remote: remote, tools: tools)

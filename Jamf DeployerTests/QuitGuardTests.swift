@@ -26,4 +26,19 @@ struct QuitGuardTests {
         service.busyTenants.remove(previewing)
         #expect(service.quitBlocker == nil)
     }
+
+    @Test("Moving tenants to their own repository blocks Quit")
+    func exportBlocks() {
+        let fixture = DeployServiceGuardTests.make()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let service = fixture.service
+        let exporting = UUID()
+        service.busyTenants.insert(exporting)
+        service.isPublishingExport = true
+        guard case .writing = service.quitBlocker else {
+            Issue.record("expected writing, got \(String(describing: service.quitBlocker))"); return
+        }
+        service.isPublishingExport = false
+        guard case .reading = service.quitBlocker else { Issue.record("expected reading"); return }
+    }
 }
