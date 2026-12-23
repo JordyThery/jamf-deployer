@@ -50,6 +50,8 @@ Credentials are never shared through the repository. Each engineer signs in to e
 
 ## Setting up
 
+**Before you start**, each Mac needs push access to the repository with Git credentials already set up: an SSH key (one protected by a passphrase must be in your SSH agent: `ssh-add --apple-use-keychain <key>`), or HTTPS credentials in Git’s credential helper (for example after `gh auth login`). The app never asks for Git passwords. Engineers must be allowed to create and delete branches (the engine’s locks are `locks/…` branches), and everyone uses the same version of the app.
+
 **Create** (first engineer): open Settings and go to **Team**.
 1. Enter the URL of an empty private GitHub repository under **Repository URL**, then click **Create Team Space…**.
 2. Copy the team passphrase into the team’s password manager, select **I saved the team passphrase**, then click **Create Team Space**.
@@ -80,8 +82,8 @@ Only use Force Unlock when you know the other run has stopped. Unlocking a live 
 
 ## Requirements and caveats
 
-- Each Mac needs push access to the repository, with Git credentials already set up: an SSH key (one protected by a passphrase must be in your SSH agent: `ssh-add --apple-use-keychain <key>`), or HTTPS credentials in Git’s credential helper (for example after `gh auth login`). The app never asks for Git passwords. It hands those credentials only to its own state backend process.
+- Git access: see [Before you start](#setting-up). The app hands your Git credentials only to its own state backend process.
 - Locks don’t expire on their own. Force Unlock is the manual way out.
 - A tenant runs one engine operation at a time on a Mac (preview, check or deploy). A second request is refused with a message.
 - When joining, tenants whose ID already exists in the team space are skipped, not merged.
-- Everyone on a team uses the same version of the app. A release can save a tenant’s state in a format older releases can’t read: once a teammate deploys with 1.3.0, a Mac still on 1.2.1 can no longer preview, check or deploy that tenant. Update every Mac together.
+- Same app version on every Mac (see [Before you start](#setting-up)). A release can save a tenant’s state in a format older releases can’t read: once a teammate deploys with 1.3.0, a Mac still on 1.2.1 can no longer preview, check or deploy that tenant. Update every Mac together.
