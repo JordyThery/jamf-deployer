@@ -19,7 +19,7 @@ KINDS = [
     ("mobile search", "/proclassic/advancedmobiledevicesearches", "advanced_mobile_device_searches", "name", "/proclassic/advancedmobiledevicesearches/id/{}"),
     ("App Installer", "/pro/v1/app-installers/deployments?page-size=2000", "results", "name", "/pro/v1/app-installers/deployments/{}"),
     ("computer PreStage", "/pro/v3/computer-prestages?page-size=200", "results", "displayName", "/pro/v3/computer-prestages/{}"),
-    ("mobile PreStage", "/pro/v2/mobile-device-prestages?page-size=200", "results", "displayName", "/pro/v2/mobile-device-prestages/{}"),
+    ("mobile PreStage", "/pro/v3/mobile-device-prestages?page-size=200", "results", "displayName", "/pro/v3/mobile-device-prestages/{}"),
     ("device group", "/device-groups/v1/device-groups?page-size=500", "results", "name", "/device-groups/v1/device-groups/{}"),
     ("computer extension attribute", "/pro/v1/computer-extension-attributes?page-size=500", "results", "name", "/pro/v1/computer-extension-attributes/{}"),
     ("mobile extension attribute", "/pro/v1/mobile-device-extension-attributes?page-size=500", "results", "name", "/pro/v1/mobile-device-extension-attributes/{}"),
