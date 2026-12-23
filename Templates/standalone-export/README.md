@@ -157,7 +157,7 @@ away from other branches.
 
 | Variable | Purpose |
 | --- | --- |
-| `TERRAFORM_VERSION` | Pin the Terraform version the workflows use (default: latest; Not in code needs 1.14 or later). |
+| `TERRAFORM_VERSION` | The Terraform version the workflows use (default: 1.16.6, the version this repository was exported and tested with; Not in code needs 1.14 or later). |
 
 ## Adding a tenant
 

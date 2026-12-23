@@ -15,6 +15,8 @@
 - The check before every store commit also finds passwords given as a command-line flag (`sysadminctl`, `jamf createAccount`, `security unlock-keychain`), in an address (`https://user:password@…`, `//user:password@server`), in `<password>` elements, in API key headers, and in script variables declared with `local`, `readonly`, `declare` or `typeset`.
 - A number setting such as `.5` or `5.` now gets the “needs a number” message instead of stopping Preview with an engine error.
 - Export as Terraform no longer gives a tenant a folder name ending in `-plan`, which would share another tenant’s plan Environment; the exported `new-tenant.sh` refuses such names too.
+- **OpenTofu 1.13.12 is built in** (was 1.13.10). It includes security fixes.
+- Exported repositories check the state backend they download against a checksum stored in the repository, and use Terraform 1.16.6 unless `TERRAFORM_VERSION` says otherwise (before: the latest Terraform).
 
 ## 1.3.4 — 2026-12-03
 

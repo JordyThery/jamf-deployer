@@ -60,7 +60,7 @@ jobs:
         run: '[[ "$TENANT" =~ ^[a-z0-9][a-z0-9-]*$ ]] && [ -d "tenants/$TENANT" ] || { echo "No tenant named $TENANT"; exit 1; }'
       - uses: hashicorp/setup-terraform@v3
         with:
-          terraform_version: ${{ vars.TERRAFORM_VERSION || 'latest' }}
+          terraform_version: ${{ vars.TERRAFORM_VERSION || '1.16.6' }}
           terraform_wrapper: false
       - uses: ./.github/actions/state-backend
         with:

@@ -263,3 +263,29 @@ class ConcurrencyQueueTests(unittest.TestCase):
                 with self.subTest(workflow=name, line=index + 1):
                     self.assertIn("queue: max", block)
                     self.assertNotIn("cancel-in-progress: true", block)
+
+
+class StateBackendPinTests(unittest.TestCase):
+    """The backend binary runs with the repository token: its checksum is
+    pinned in the action, not taken from the release's own checksum file."""
+
+    def test_the_binary_is_checked_against_a_pinned_checksum(self):
+        action = read(os.path.join(TEMPLATE, ".github", "actions", "state-backend", "action.yml"))
+        self.assertRegex(action, r'sha256:[\s\S]*?default: "[0-9a-f]{64}"')
+        self.assertIn('echo "$BINARY_SHA256  terraform-backend-git-linux-amd64" | sha256sum -c -', action)
+        self.assertNotIn("SHA256SUMS", action)
+
+
+class TerraformVersionTests(unittest.TestCase):
+    """The workflows default to the Terraform the app tests with, never latest."""
+
+    def test_workflows_default_to_the_apps_terraform(self):
+        manager = read(os.path.join(TEMPLATE, "..", "..", "Jamf Deployer", "Export", "TerraformManager.swift"))
+        pinned = __import__("re").search(r'pinnedVersion = "([0-9.]+)"', manager).group(1)
+        folder = os.path.join(TEMPLATE, ".github", "workflows")
+        for name in sorted(os.listdir(folder)):
+            text = read(os.path.join(folder, name))
+            with self.subTest(workflow=name):
+                self.assertNotIn("'latest'", text)
+                for match in __import__("re").finditer(r"vars\.TERRAFORM_VERSION \|\| '([^']+)'", text):
+                    self.assertEqual(match.group(1), pinned)

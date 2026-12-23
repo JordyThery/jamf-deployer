@@ -15,6 +15,11 @@ inputs:
   version:
     description: terraform-backend-git release
     default: "0.1.12"
+  sha256:
+    description: >-
+      SHA-256 of that release's terraform-backend-git-linux-amd64. Change it
+      together with version: the binary gets this repository's token.
+    default: "2ee998622d2bc85ed669a1ae67a93e0cd8b9eb8867fc839d6bd6f0f622eb0d80"
 
 runs:
   using: composite
@@ -25,6 +30,7 @@ runs:
         TENANT: ${{ inputs.tenant }}
         STATE_BRANCH: ${{ inputs.state-branch }}
         VERSION: ${{ inputs.version }}
+        BINARY_SHA256: ${{ inputs.sha256 }}
         GIT_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
@@ -34,8 +40,7 @@ runs:
           base="https://github.com/plumber-cd/terraform-backend-git/releases/download/v${VERSION}"
           (cd "$dir" \
             && curl -fsSL -O "$base/terraform-backend-git-linux-amd64" \
-            && curl -fsSL -O "$base/SHA256SUMS" \
-            && grep " terraform-backend-git-linux-amd64$" SHA256SUMS | sha256sum -c - \
+            && echo "$BINARY_SHA256  terraform-backend-git-linux-amd64" | sha256sum -c - \
             && mv terraform-backend-git-linux-amd64 terraform-backend-git \
             && chmod +x terraform-backend-git)
         fi

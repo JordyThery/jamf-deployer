@@ -78,7 +78,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
         with:
-          terraform_version: ${{ vars.TERRAFORM_VERSION || 'latest' }}
+          terraform_version: ${{ vars.TERRAFORM_VERSION || '1.16.6' }}
           terraform_wrapper: false
       - uses: ./.github/actions/state-backend
         with:

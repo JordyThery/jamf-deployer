@@ -89,7 +89,7 @@ jobs:
       - if: steps.connection.outputs.listable == 'true'
         uses: hashicorp/setup-terraform@v3
         with:
-          terraform_version: ${{ vars.TERRAFORM_VERSION || 'latest' }}
+          terraform_version: ${{ vars.TERRAFORM_VERSION || '1.16.6' }}
           terraform_wrapper: false
       - if: steps.connection.outputs.listable == 'true'
         uses: ./.github/actions/state-backend
