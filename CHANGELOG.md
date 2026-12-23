@@ -5,6 +5,7 @@
 - Quitting while a deploy, a state move or a tenant removal runs now asks first and waits until it has finished, so no object is left in Jamf without a record and no tenant stays locked. Quitting during a preview or a check asks before stopping it.
 - Joining a team space that stops part way no longer leaves a tenant’s state behind: joining again moves it. Joining, leaving and creating a team space wait until a running preview, check, deploy or state move has finished.
 - Creating a team space or exporting to a repository no longer fails when the Git server prints a warning, for example a redirected address or a sign-in banner.
+- When a tenant’s recovery passphrase is entered on another Mac, Update Client Secret checks that it opens the tenant’s deployment state before saving it. A mistyped passphrase is no longer kept.
 
 ## 1.3.4 — 2026-12-03
 

@@ -742,6 +742,8 @@ struct UpdateClientSecretSheet: View {
     /// stays off, so the record's ID never replaces (or deletes) it.
     @State private var isClientIDReadable = true
     @State private var hasStatePassphrase = true
+    /// True while a typed recovery passphrase is tried on the tenant's state.
+    @State private var isCheckingPassphrase = false
 
     private var secrets: TenantSecrets { TenantSecrets(tenantID: tenant.id) }
     private var needsPassphrase: Bool { !deployService.isTeamMode && !hasStatePassphrase }
@@ -782,13 +784,20 @@ struct UpdateClientSecretSheet: View {
             }
             .formStyle(.grouped)
         } footer: {
+            if isCheckingPassphrase {
+                ProgressView()
+                    .controlSize(.small)
+                Text("Checking the passphrase…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Spacer()
             Button("Cancel") { dismiss() }
                 .keyboardShortcut(.cancelAction)
-            Button("Save") { save() }
+            Button("Save") { Task { await save() } }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
-                .disabled(!ClientSecretUpdate.canSave(
+                .disabled(isCheckingPassphrase || !ClientSecretUpdate.canSave(
                     isTeamMode: deployService.isTeamMode, isSavedIDReadable: isClientIDReadable,
                     savedID: savedClientID, typedID: clientID,
                     secret: usesPassword ? secret : secret.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -815,7 +824,7 @@ struct UpdateClientSecretSheet: View {
         }
     }
 
-    private func save() {
+    private func save() async {
         let trimmed = passphrase.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedID = clientID.trimmingCharacters(in: .whitespacesAndNewlines)
         // Passwords are kept exactly as typed; secrets are trimmed (pasted).
@@ -823,6 +832,22 @@ struct UpdateClientSecretSheet: View {
         guard ClientSecretUpdate.canSave(isTeamMode: deployService.isTeamMode, isSavedIDReadable: isClientIDReadable,
                                          savedID: savedClientID, typedID: clientID,
                                          secret: value, passphrase: trimmed) else { return }
+        // A typed recovery passphrase must open the tenant's state first: a
+        // typo saved here would make every preview fail, and the field
+        // doesn't come back once a passphrase is stored.
+        if needsPassphrase, !trimmed.isEmpty {
+            isCheckingPassphrase = true
+            defer { isCheckingPassphrase = false }
+            do {
+                guard try await deployService.localStateOpens(for: tenant, passphrase: trimmed) else {
+                    message = "This passphrase doesn’t open the tenant’s deployment state. Check it against the tenant’s recovery sheet."
+                    return
+                }
+            } catch {
+                message = "The passphrase couldn’t be checked, so nothing was saved. \(error.localizedDescription)"
+                return
+            }
+        }
         var savedID = true
         if deployService.isTeamMode, !trimmedID.isEmpty {
             // The record's own ID needs no copy on this Mac.

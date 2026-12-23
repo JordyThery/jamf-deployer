@@ -498,9 +498,41 @@ final class TenantDeployService {
         tenants.filter { !$0.isHandedOver && withTeamState.contains($0.id) }
     }
 
+    /// Whether `passphrase` opens the tenant's local state, checked before a
+    /// recovery passphrase typed on this Mac is kept. True when the tenant
+    /// has no local state: there is nothing to compare against. Throws when
+    /// the engine fails for another reason.
+    func localStateOpens(for tenant: Tenant, passphrase: String) async throws -> Bool {
+        guard !isDemo else { throw DeployError.notInDemoMode }
+        guard hasLocalState(tenant) else { return true }
+        return try await stateFileOpens(localStateURL(for: tenant), passphrase: passphrase)
+    }
+
+    /// Opens a copy of a local state file with `passphrase` in a throwaway
+    /// workspace; the file itself is never touched. False when OpenTofu
+    /// reports that the state couldn't be decrypted.
+    func stateFileOpens(_ stateURL: URL, passphrase: String) async throws -> Bool {
+        let folder = FileManager.default.temporaryDirectory
+            .appending(path: "jamf-deployer-state-copy-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let copy = folder.appending(path: "terraform.tfstate")
+        try FileManager.default.copyItem(at: stateURL, to: copy)
+        let backend = "terraform {\n  backend \"local\" {\n    path = \"\(Self.hclEscaped(copy.path))\"\n  }\n}\n"
+        let environment = ["TF_ENCRYPTION": Self.encryptionConfiguration(passphrase: passphrase)]
+        do {
+            let output = try await withScratchRunner(mainTF: backend, environment: environment) { runner in
+                try await runner.checkedOutput(arguments: ["state", "pull"])
+            }
+            return Self.holdsState(output)
+        } catch EngineRunner.EngineError.nonZeroExit(let result) where Self.isDecryptionFailure(result.rawLines) {
+            return false
+        }
+    }
+
     /// Writes a state into a tenant's local state file, encrypted with
     /// `passphrase`, from a throwaway workspace.
-    private func pushLocalState(_ state: Data, to stateURL: URL, passphrase: String) async throws {
+    func pushLocalState(_ state: Data, to stateURL: URL, passphrase: String) async throws {
         try FileManager.default.createDirectory(at: stateURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         let backend = "terraform {\n  backend \"local\" {\n    path = \"\(Self.hclEscaped(stateURL.path))\"\n  }\n}\n"
         let environment = ["TF_ENCRYPTION": Self.encryptionConfiguration(passphrase: passphrase)]
