@@ -17,6 +17,8 @@
 - Export as Terraform no longer gives a tenant a folder name ending in `-plan`, which would share another tenant’s plan Environment; the exported `new-tenant.sh` refuses such names too.
 - **OpenTofu 1.13.12 is built in** (was 1.13.10). It includes security fixes.
 - Exported repositories check the state backend they download against a checksum stored in the repository, and use Terraform 1.16.6 unless `TERRAFORM_VERSION` says otherwise (before: the latest Terraform).
+- A refused sign-in now says plainly that the client ID or secret (or the username or password) isn’t accepted; the server’s technical answer is in the activity log.
+- Settings › Connections refuses a server address with a username or password in it, and the activity log no longer shows that part of an address.
 
 ## 1.3.4 — 2026-12-03
 

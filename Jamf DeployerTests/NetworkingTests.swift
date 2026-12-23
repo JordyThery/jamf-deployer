@@ -158,7 +158,8 @@ struct JamfPlatformClientTests {
             _ = try await client(platform, server: server).get("/pro/v1/scripts", privileges: [.readScripts])
         } throws: { error in
             guard let error = error as? JamfPlatform.APIError, case .signIn(401, _, _) = error.kind else { return false }
-            return error.message().hasPrefix("Sign-in failed: HTTP 401")
+            return error.message().hasPrefix("Sign-in failed: the client ID or secret isn’t accepted.")
+                && error.technicalMessage().hasPrefix("Sign-in failed: HTTP 401")
         }
     }
 
