@@ -13,10 +13,19 @@ final class TenantStore {
     /// tenant.json files that exist but could not be read, e.g. one written
     /// by a newer version. They are not listed and never written.
     private(set) var unreadableFiles: [URL] = []
+    /// The last tenant.json write that failed, shown in the window until a
+    /// save of that tenant works again: the list already shows the change.
+    private(set) var saveFailure: SaveFailure?
     let rootURL: URL
     private let logger = Logger(subsystem: "be.jordythery.jamf-deployer", category: "TenantStore")
 
     enum Change { case added, updated }
+
+    struct SaveFailure: Equatable {
+        let tenantID: UUID
+        let tenantName: String
+        let reason: String
+    }
 
     /// Hears of every record added or changed here (not of reloads), so the
     /// deploy service can record it in the store's history.
@@ -75,6 +84,7 @@ final class TenantStore {
     func write(_ tenant: Tenant) throws {
         guard let index = tenants.firstIndex(where: { $0.id == tenant.id }) else { return }
         try JSONFile.save(tenant, to: recordURL(for: tenant.id))
+        if saveFailure?.tenantID == tenant.id { saveFailure = nil }
         tenants[index] = tenant
         onChange?(tenant, .updated)
     }
@@ -101,6 +111,7 @@ final class TenantStore {
     func remove(_ tenant: Tenant) throws {
         try TenantSecrets(tenantID: tenant.id).deleteAllOrThrow()
         tenants.removeAll { $0.id == tenant.id }
+        if saveFailure?.tenantID == tenant.id { saveFailure = nil }
         TenantClients.shared.drop(tenant.id)
         try? FileManager.default.removeItem(at: workspaceURL(for: tenant))
     }
@@ -131,12 +142,25 @@ final class TenantStore {
         return true
     }
 
+    /// Writes the failed tenant's current record again (Try Again).
+    func retryFailedSave() {
+        guard let failure = saveFailure else { return }
+        guard let tenant = tenant(id: failure.tenantID) else {
+            saveFailure = nil
+            return
+        }
+        save(tenant)
+    }
+
     private func save(_ tenant: Tenant) {
         let file = workspaceURL(for: tenant).appending(path: "tenant.json")
         do {
             try JSONFile.save(tenant, to: file)
+            if saveFailure?.tenantID == tenant.id { saveFailure = nil }
         } catch {
             logger.error("Could not save tenant.json: \(error.localizedDescription, privacy: .private)")
+            saveFailure = SaveFailure(tenantID: tenant.id, tenantName: tenant.name,
+                                      reason: error.localizedDescription)
         }
     }
 

@@ -19,7 +19,7 @@ struct TeamSettingsView: View {
     @State private var hasSavedPassphrase = false
     @State private var isCreating = false
     @State private var isWorking = false
-    @State private var message: String?
+    @State private var message: TeamMessage?
     @State private var isConfirmingLeave = false
     @State private var isShowingPassphrase = false
     /// Read from the Keychain when Show is clicked, not on every redraw.
@@ -40,9 +40,10 @@ struct TeamSettingsView: View {
                     .accessibilityLabel("In progress")
             }
             if let message {
-                Text(message)
+                // a failure must not look like a success at a glance
+                Label(message.text, systemImage: message.isError ? "xmark.octagon.fill" : "checkmark.circle")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .labelStyle(.tintedIcon(message.isError ? .red : .green))
                     .textSelection(.enabled)
             }
             if let syncMessage = deployService.syncMessage {
@@ -58,6 +59,9 @@ struct TeamSettingsView: View {
                 : "A team space is a Git repository (for example on GitHub) that tenants, history and catalog sources sync through; each tenant’s deployment state is stored encrypted on a separate branch of it. Git authentication uses your existing git, gh or SSH setup. A full backup of this Mac’s store is made before anything changes.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+        .onChange(of: message) { _, message in
+            if let message { announce(message.text) }
         }
         .confirmationDialog(
             "Leave Team Mode?",
@@ -228,7 +232,7 @@ struct TeamSettingsView: View {
             shownPassphrase = try TeamPassphrase.item.read() ?? ""
             isShowingPassphrase = true
         } catch {
-            message = error.localizedDescription
+            message = .failure(error.localizedDescription)
         }
     }
 
@@ -247,28 +251,28 @@ struct TeamSettingsView: View {
         let presence = SecretPresence(reading: { try TeamPassphrase.item.read() })
         guard presence == .none else {
             teamPassphrase = presence
-            message = presence == .stored ? "This Mac already has the team passphrase; it was left as it is." : nil
+            message = presence == .stored ? .success("This Mac already has the team passphrase; it was left as it is.") : nil
             return
         }
         isWorking = true
         Task {
             defer { isWorking = false }
             guard TeamPassphrase.item.save(passphrase) else {
-                message = "The Keychain refused to save the secret, so the team passphrase wasn’t saved."
+                message = .failure("The Keychain refused to save the secret, so the team passphrase wasn’t saved.")
                 return
             }
             do {
                 if try await deployService.checkTeamPassphrase() {
                     teamPassphrase = .stored
                     passphraseField = ""
-                    message = "Team passphrase saved."
+                    message = .success("Team passphrase saved.")
                 } else {
                     TeamPassphrase.item.delete()
-                    message = TeamError.wrongPassphrase.errorDescription
+                    message = .failure(Self.describe(TeamError.wrongPassphrase))
                 }
             } catch {
                 TeamPassphrase.item.delete()
-                message = "The passphrase couldn’t be checked: \(Self.describe(error))"
+                message = .failure("The passphrase couldn’t be checked: \(Self.describe(error))")
             }
         }
     }
@@ -310,9 +314,9 @@ struct TeamSettingsView: View {
                 deployService.retireLocalState(of: tenantStore.tenants)
                 teamPassphrase = .stored
                 isCreating = false
-                message = "Team space created. Engineers join with the same URL and the team passphrase."
+                message = .success("Team space created. Engineers join with the same URL and the team passphrase.")
             } catch {
-                message = Self.describe(error)
+                message = .failure(Self.describe(error))
             }
         }
     }
@@ -335,10 +339,10 @@ struct TeamSettingsView: View {
                     imported = try await Task.detached { try Self.join(remote: remote, store: store, tools: tools) }.value
                 } catch {
                     // The swap can fail after the store moved aside.
-                    try? await Task.detached { try Self.restoreReplacedStore(store) }.value
+                    let failure = await Self.restoreAfterFailedJoin(store, reason: Self.describe(error))
                     tenantStore.reload()
                     catalogSources.reload()
-                    throw TeamError.joinFailed(Self.describe(error))
+                    throw failure
                 }
                 do {
                     tenantStore.reload()
@@ -363,19 +367,19 @@ struct TeamSettingsView: View {
                     deployService.retireLocalState(of: importedTenants)
                 } catch {
                     TeamPassphrase.item.delete()
-                    try? await Task.detached { try Self.restoreReplacedStore(store) }.value
+                    let failure = await Self.restoreAfterFailedJoin(store, reason: Self.describe(error))
                     tenantStore.reload()
                     catalogSources.reload()
                     await deployService.syncTeamState()
-                    throw TeamError.joinFailed(Self.describe(error))
+                    throw failure
                 }
                 teamPassphrase = .stored
                 passphraseField = ""
-                message = imported.isEmpty
+                message = .success(imported.isEmpty
                     ? "Joined the team space."
-                    : "Joined the team space and imported \(imported.count) local tenant\(imported.count == 1 ? "" : "s")."
+                    : "Joined the team space and imported \(imported.count) local tenant\(imported.count == 1 ? "" : "s").")
             } catch {
-                message = Self.describe(error)
+                message = .failure(Self.describe(error))
             }
         }
     }
@@ -394,9 +398,9 @@ struct TeamSettingsView: View {
                 TeamPassphrase.item.delete()
                 teamPassphrase = .none
                 isShowingPassphrase = false
-                message = "Left Team Mode — everything stays on this Mac. Save a new recovery sheet for each tenant before its next deploy."
+                message = .success("Left Team Mode — everything stays on this Mac. Save a new recovery sheet for each tenant before its next deploy.")
             } catch {
-                message = Self.describe(error)
+                message = .failure(Self.describe(error))
             }
         }
     }
@@ -416,6 +420,28 @@ struct TeamSettingsView: View {
 
     private static func describe(_ error: Error) -> String {
         (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+    }
+
+    /// The section's last result, shown as a success or a failure.
+    struct TeamMessage: Equatable {
+        let text: String
+        let isError: Bool
+
+        static func success(_ text: String) -> TeamMessage { TeamMessage(text: text, isError: false) }
+        static func failure(_ text: String) -> TeamMessage { TeamMessage(text: text, isError: true) }
+    }
+
+    /// Puts this Mac's own store back after a join that failed. Only when
+    /// that worked is this Mac unchanged; otherwise the error says where
+    /// its own store and the backup are.
+    static func restoreAfterFailedJoin(_ store: URL, reason: String) async -> TeamError {
+        do {
+            try await Task.detached { try Self.restoreReplacedStore(store) }.value
+            return .joinFailed(reason)
+        } catch {
+            return .restoreFailed(reason, restoreReason: describe(error),
+                                  folder: store.deletingLastPathComponent().path)
+        }
     }
 
     /// Zips the whole store (the one the app runs on) before any conversion,
@@ -445,6 +471,7 @@ struct TeamSettingsView: View {
         case wrongPassphrase
         case createFailed(String)
         case joinFailed(String)
+        case restoreFailed(String, restoreReason: String, folder: String)
 
         var errorDescription: String? {
             switch self {
@@ -460,6 +487,8 @@ struct TeamSettingsView: View {
                 "The team space couldn’t be created: \(reason) This Mac is unchanged. The repository may hold a partial copy now, so empty it before trying again."
             case .joinFailed(let reason):
                 "\(reason) This Mac is unchanged; join again when that is resolved."
+            case .restoreFailed(let reason, let restoreReason, let folder):
+                "\(reason) This Mac’s own store couldn’t be put back (\(restoreReason)), so the app may now show a partly joined team space. Your own store is in the “store-replaced” folder in \(folder), next to a full backup (store-backup-….zip). Quit Jamf Deployer, then move “store-replaced” back to “store”, or unzip the backup there."
             }
         }
     }

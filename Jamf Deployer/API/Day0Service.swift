@@ -83,8 +83,9 @@ final class Day0Service {
             let name: String
             let tokenExpirationDate: String?
         }
-        if let instances = try? await client.allPages("/pro/v1/device-enrollments", as: ADEInstance.self,
-                                                      privileges: [.readDeviceEnrollmentProgramInstances]) {
+        do {
+            let instances = try await client.allPages("/pro/v1/device-enrollments", as: ADEInstance.self,
+                                                      privileges: [.readDeviceEnrollmentProgramInstances])
             if let instance = instances.first {
                 add("ade", "Automated Device Enrollment",
                     .done(detail: "“\(instance.name)” connected\(instance.tokenExpirationDate.map { ", token expires \($0)" } ?? "")."))
@@ -92,8 +93,8 @@ final class Day0Service {
                 add("ade", "Automated Device Enrollment",
                     .pending(detail: "Connect Apple Business or Apple School Manager so new devices enroll automatically: download the public key, create the MDM server there, upload its token here."))
             }
-        } else {
-            add("ade", "Automated Device Enrollment", .unknown(detail: "Couldn’t check."))
+        } catch {
+            add("ade", "Automated Device Enrollment", Self.couldNotCheck(error))
         }
 
         // VPP.
@@ -101,8 +102,9 @@ final class Day0Service {
             let name: String?
             let tokenExpiration: String?
         }
-        if let locations = try? await client.allPages("/pro/v1/volume-purchasing-locations", as: VPPLocation.self,
-                                                      privileges: [.readVolumePurchasingLocations]) {
+        do {
+            let locations = try await client.allPages("/pro/v1/volume-purchasing-locations", as: VPPLocation.self,
+                                                      privileges: [.readVolumePurchasingLocations])
             if let location = locations.first {
                 add("vpp", "Apps and Books",
                     .done(detail: "“\(location.name ?? "Location")” connected\(location.tokenExpiration.map { ", token expires \($0.prefix(10))" } ?? "")."))
@@ -110,40 +112,51 @@ final class Day0Service {
                 add("vpp", "Apps and Books",
                     .pending(detail: "Upload the location token (.vpptoken) from Apple Business or Apple School Manager › Payments and Billing."))
             }
-        } else {
-            add("vpp", "Apps and Books", .unknown(detail: "Couldn’t check."))
+        } catch {
+            add("vpp", "Apps and Books", Self.couldNotCheck(error))
         }
 
         // Self Service branding.
-        if let page = try? await client.page("/pro/v1/self-service/branding/macos", pageSize: 1,
-                                             privileges: [.readSelfServiceBrandingConfiguration], item: { _ in () }) {
+        do {
+            let page = try await client.page("/pro/v1/self-service/branding/macos", pageSize: 1,
+                                             privileges: [.readSelfServiceBrandingConfiguration], item: { _ in () })
             add("branding", "Self Service branding",
                 (page.totalCount ?? page.results.count + page.unreadableCount) > 0
                     ? .done(detail: "Branding is configured.")
                     : .pending(detail: "Give Self Service your organization’s name before users first see it."))
-        } else {
-            add("branding", "Self Service branding", .unknown(detail: "Couldn’t check."))
+        } catch {
+            add("branding", "Self Service branding", Self.couldNotCheck(error))
         }
 
         // SSO.
         let ssoState: Day0Step.State
-        if let (data, status) = try? await client.get("/pro/v3/sso", privileges: [.readSSOSettings]), status == 200,
-           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            let enabled = (object["ssoEnabled"] as? Bool) ?? (object["enabled"] as? Bool)
-            switch enabled {
-            case true: ssoState = .done(detail: "Single sign-on is enabled.")
-            case false: ssoState = .info(detail: "Not enabled. Optional — configure it in Jamf Pro’s SSO settings when your identity provider is ready.")
-            default: ssoState = .info(detail: "Configured state couldn’t be read. Review it in Jamf Pro’s SSO settings.")
+        do {
+            let (data, status) = try await client.get("/pro/v3/sso", privileges: [.readSSOSettings])
+            if let refused = Self.refused(status) {
+                ssoState = refused
+            } else if status == 200,
+                      let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                let enabled = (object["ssoEnabled"] as? Bool) ?? (object["enabled"] as? Bool)
+                switch enabled {
+                case true: ssoState = .done(detail: "Single sign-on is enabled.")
+                case false: ssoState = .info(detail: "Not enabled. Optional — configure it in Jamf Pro’s SSO settings when your identity provider is ready.")
+                default: ssoState = .info(detail: "Configured state couldn’t be read. Review it in Jamf Pro’s SSO settings.")
+                }
+            } else {
+                ssoState = .unknown(detail: "Couldn’t check (HTTP \(status)).")
             }
-        } else {
-            ssoState = .unknown(detail: "Couldn’t check.")
+        } catch {
+            ssoState = Self.couldNotCheck(error)
         }
         add("sso", "Single sign-on", ssoState)
 
         // Jamf Protect link.
-        if let (data, status) = try? await client.get(
-            "/pro/v1/jamf-protect", privileges: [.readJamfProtectSettings, .readJamfProtectDeployments]) {
-            if status == 200,
+        do {
+            let (data, status) = try await client.get(
+                "/pro/v1/jamf-protect", privileges: [.readJamfProtectSettings, .readJamfProtectDeployments])
+            if let refused = Self.refused(status) {
+                add("protect", "Jamf Protect link", refused)
+            } else if status == 200,
                let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                object["registrationId"] != nil {
                 add("protect", "Jamf Protect link",
@@ -152,25 +165,38 @@ final class Day0Service {
                 add("protect", "Jamf Protect link",
                     .pending(detail: "Optional. Link Jamf Protect so its deployment and plans sync with Jamf Pro."))
             }
-        } else {
-            add("protect", "Jamf Protect link", .unknown(detail: "Couldn’t check."))
+        } catch {
+            add("protect", "Jamf Protect link", Self.couldNotCheck(error))
         }
 
         // Cloud Services Connection (status only).
-        if let (_, status) = try? await client.get(
-            "/pro/v1/app-installers/titles",
-            query: [URLQueryItem(name: "page", value: "0"), URLQueryItem(name: "page-size", value: "1")],
-            privileges: [] // Platform API only
-        ) {
+        do {
+            let (_, status) = try await client.get(
+                "/pro/v1/app-installers/titles",
+                query: [URLQueryItem(name: "page", value: "0"), URLQueryItem(name: "page-size", value: "1")],
+                privileges: [] // Platform API only
+            )
             add("csc", "Cloud Services Connection",
-                status == 200
-                    ? .done(detail: "Established — the App Catalog works.")
-                    : .pending(detail: "Connect it in Jamf Pro under Settings › Jamf apps; the App Catalog block needs it."))
-        } else {
-            add("csc", "Cloud Services Connection", .unknown(detail: "Couldn’t check."))
+                Self.refused(status)
+                    ?? (status == 200
+                        ? .done(detail: "Established — the App Catalog works.")
+                        : .pending(detail: "Connect it in Jamf Pro under Settings › Jamf apps; the App Catalog block needs it.")))
+        } catch {
+            add("csc", "Cloud Services Connection", Self.couldNotCheck(error))
         }
 
         steps = detected
+    }
+
+    /// "Couldn’t check" with the short reason, instead of a bare "Couldn’t check."
+    static func couldNotCheck(_ error: Error) -> Day0Step.State {
+        .unknown(detail: "Couldn’t check: \((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)")
+    }
+
+    /// A refused read says nothing about whether the step is set up.
+    static func refused(_ status: Int) -> Day0Step.State? {
+        guard status == 401 || status == 403 else { return nil }
+        return .unknown(detail: "Couldn’t check: the API role can’t read this (HTTP \(status)). Check its privileges in Jamf Pro.")
     }
 
     // MARK: Actions

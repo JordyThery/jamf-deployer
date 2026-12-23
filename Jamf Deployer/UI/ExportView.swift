@@ -9,10 +9,10 @@ import JamfDeployerCore
 /// in the tenant changes.
 struct ExportView: View {
     enum ExportKind: String, CaseIterable {
-        case block = "Building block"
-        case snapshot = "Full snapshot"
-        case documentation = "As-built documentation"
-        case clone = "Clone to tenant"
+        case block = "Building Block"
+        case snapshot = "Full Snapshot"
+        case documentation = "As-Built Documentation"
+        case clone = "Clone to Tenant"
     }
 
     @Environment(TenantStore.self) private var tenantStore
@@ -25,6 +25,8 @@ struct ExportView: View {
     @State private var kind: ExportKind = .block
     @State private var exportProvider = "jamfplatform"
     @State private var resourceTypes: [JamformerRunner.ResourceType] = []
+    /// Why the list of object types couldn't be read, with Try Again.
+    @State private var typesError: String?
     @State private var selectedTypes: Set<String> = []
     @State private var typeFilter = ""
     @State private var includePackageFiles = false
@@ -58,8 +60,8 @@ struct ExportView: View {
 
     // Splitting one export into several blocks.
     enum CaptureMode: String, CaseIterable {
-        case single = "One block"
-        case split = "Separate blocks"
+        case single = "One Block"
+        case split = "Separate Blocks"
     }
     struct SplitGroup: Identifiable {
         let id = UUID()
@@ -132,7 +134,7 @@ struct ExportView: View {
             }
             .onChange(of: exportProvider) {
                 Task {
-                    resourceTypes = (try? await runner.listResourceTypes(provider: exportProvider)) ?? []
+                    await loadResourceTypes()
                     selectedTypes = []
                 }
             }
@@ -162,7 +164,16 @@ struct ExportView: View {
                             .foregroundStyle(.secondary)
                     }
                     .controlSize(.small)
-                    if resourceTypes.isEmpty {
+                    if let typesError {
+                        HStack(alignment: .firstTextBaseline) {
+                            Label("The list of object types couldn’t be read: \(typesError)", systemImage: "exclamationmark.triangle.fill")
+                                .font(.callout)
+                                .labelStyle(.tintedIcon(.orange))
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button("Try Again") { Task { await loadResourceTypes() } }
+                                .controlSize(.small)
+                        }
+                    } else if resourceTypes.isEmpty {
                         Text("Loading object types…")
                             .font(.callout)
                             .foregroundStyle(.secondary)
@@ -235,7 +246,7 @@ struct ExportView: View {
                 exportProvider = tenant.connection.exporterProvider
                 if !availableKinds.contains(kind) { kind = .snapshot }
             }
-            resourceTypes = (try? await runner.listResourceTypes(provider: exportProvider)) ?? []
+            await loadResourceTypes()
             // Returning to a finished export: restore the derived object list
             // with the types the run actually exported.
             if let result = session.result, exportedObjects.isEmpty {
@@ -250,6 +261,16 @@ struct ExportView: View {
         ) { _ in }
         .onChange(of: errorMessage) { _, message in
             if let message { AccessibilityNotification.Announcement("Export problem: \(message)").post() }
+        }
+    }
+
+    private func loadResourceTypes() async {
+        typesError = nil
+        do {
+            resourceTypes = try await runner.listResourceTypes(provider: exportProvider)
+        } catch {
+            resourceTypes = []
+            typesError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
     }
 
@@ -657,12 +678,15 @@ struct ExportView: View {
                 .foregroundStyle(.secondary)
 
             ForEach($splitGroups) { $group in
+                let number = (splitGroups.firstIndex { $0.id == group.id } ?? 0) + 1
                 HStack(spacing: 6) {
                     TextField("block-id", text: $group.blockID)
                         .font(.callout.monospaced())
                         .frame(width: 180)
+                        .accessibilityLabel("Block ID for block \(number)")
                     TextField("Block name", text: $group.name)
                         .frame(width: 220)
+                        .accessibilityLabel("Name for block \(number)")
                     Text("\(assignedCount(group.id)) object\(assignedCount(group.id) == 1 ? "" : "s")")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -672,7 +696,7 @@ struct ExportView: View {
                         Image(systemName: "minus.circle")
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Remove Block")
+                    .accessibilityLabel("Remove \(group.name.isEmpty ? group.blockID : group.name)")
                     .help("Remove this block")
                     .disabled(splitGroups.count == 1)
                 }

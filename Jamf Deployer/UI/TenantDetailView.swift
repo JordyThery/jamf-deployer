@@ -34,6 +34,7 @@ struct TenantDetailView: View {
     @State private var isConfirmingForceUnlock = false
     @State private var unlockError: String?
     @State private var catalog: LoadedCatalog?
+    @State private var catalogError: String?
     @State private var adoptedSummary: [(label: String, count: Int)] = []
 
     private var tenant: Tenant? {
@@ -104,7 +105,9 @@ struct TenantDetailView: View {
                                             do {
                                                 try await deployService.forceUnlock(tenant: tenant, lock: lock)
                                             } catch {
-                                                unlockError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                                                let reason = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                                                unlockError = reason
+                                                announce("Force Unlock failed: \(reason)")
                                             }
                                         }
                                     }
@@ -150,7 +153,7 @@ struct TenantDetailView: View {
                     }
                     driftSection(tenant)
 
-                    GroupBox("Connection") {
+                    GroupBox {
                         VStack(alignment: .leading, spacing: 6) {
                             TerraformTerm(tenant.isJamfPro
                                 ? "the deploymenttheory/jamfpro provider, credentials from environment variables"
@@ -202,6 +205,9 @@ struct TenantDetailView: View {
                         .font(.callout)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(4)
+                    } label: {
+                        Text("Connection")
+                            .accessibilityAddTraits(.isHeader)
                     }
 
                     GroupBox {
@@ -232,6 +238,8 @@ struct TenantDetailView: View {
                                                 .fixedSize(horizontal: false, vertical: true)
                                         }
                                     }
+                                    .statusRowAccessibility(title: check.title, status: indicator(for: check.outcome),
+                                                            detail: check.detail)
                                 }
                             }
                             Button(isRunningPreflight ? "Checking…" : "Run Preflight", systemImage: "stethoscope") {
@@ -245,6 +253,7 @@ struct TenantDetailView: View {
                     } label: {
                         HStack {
                             Text("Preflight")
+                                .accessibilityAddTraits(.isHeader)
                             if isRunningPreflight {
                                 ProgressView().controlSize(.small)
                                     .accessibilityLabel("In progress")
@@ -263,9 +272,19 @@ struct TenantDetailView: View {
                                 .foregroundStyle(.secondary)
                             if let catalog {
                                 BaselineEditorView(tenant: tenant, catalog: catalog) {
-                                    self.catalog = try? deployService.loadCatalog()
+                                    reloadCatalog()
                                 }
                                 .disabled(tenant.handOverPending)
+                            } else if let catalogError {
+                                HStack(alignment: .firstTextBaseline) {
+                                    Label("The building blocks couldn’t be loaded: \(catalogError)", systemImage: "exclamationmark.triangle.fill")
+                                        .font(.callout)
+                                        .labelStyle(.tintedIcon(.orange))
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Spacer()
+                                    Button("Try Again") { reloadCatalog() }
+                                        .controlSize(.small)
+                                }
                             } else {
                                 Text("Loading building blocks…")
                                     .font(.callout)
@@ -410,7 +429,7 @@ struct TenantDetailView: View {
                 Text(handOverMessage(tenant))
             }
             .task {
-                catalog = try? deployService.loadCatalog()
+                reloadCatalog()
             }
             // Kept-change notes belong to one check of one tenant.
             .onChange(of: "\(tenant.id)|\(tenant.lastDriftCheck?.timeIntervalSince1970 ?? 0)") {
@@ -615,6 +634,18 @@ struct TenantDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(4)
             }
+        }
+    }
+
+    /// Every load and reload: a failure shows its reason with Try Again,
+    /// instead of "Loading building blocks…" for good.
+    private func reloadCatalog() {
+        do {
+            catalog = try deployService.loadCatalog()
+            catalogError = nil
+        } catch {
+            catalog = nil
+            catalogError = error.localizedDescription
         }
     }
 

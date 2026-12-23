@@ -28,6 +28,9 @@ struct AdoptView: View {
 
     @State private var step: Step = .pickTypes
     @State private var resourceTypes: [JamformerRunner.ResourceType] = []
+    @State private var isLoadingTypes = true
+    /// Why the list of object types couldn't be read, with Try Again.
+    @State private var typesError: String?
     @State private var selectedTypes: Set<String> = [
         "category", "script", "policy", "device_groups", "computer_extension_attribute",
     ]
@@ -74,7 +77,8 @@ struct AdoptView: View {
         } footer: {
             footer
         }
-        .frame(width: 680, height: 560)
+        .frame(minWidth: 680, idealWidth: 680, maxWidth: .infinity,
+               minHeight: 560, idealHeight: 560, maxHeight: .infinity)
         // The export holds the tenant's configuration, sensitive values
         // included: it never outlives the sheet unless staging moved it.
         .onDisappear {
@@ -82,12 +86,36 @@ struct AdoptView: View {
             discardExport()
         }
         .task {
-            resourceTypes = (try? await runner.listResourceTypes(provider: tenant.connection.exporterProvider)) ?? []
-            // The defaults are Jamf Platform API type names; keep only the
-            // ones this connection offers.
-            if !resourceTypes.isEmpty {
-                selectedTypes.formIntersection(resourceTypes.map(\.filterKey))
-            }
+            await loadResourceTypes()
+        }
+        .onChange(of: discoveryAnnouncement) { _, message in
+            if let message { announce(message) }
+        }
+    }
+
+    private func loadResourceTypes() async {
+        isLoadingTypes = true
+        typesError = nil
+        defer { isLoadingTypes = false }
+        do {
+            resourceTypes = try await runner.listResourceTypes(provider: tenant.connection.exporterProvider)
+        } catch {
+            resourceTypes = []
+            typesError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+        // The defaults are Jamf Platform API type names; keep only the
+        // ones this connection offers.
+        if !resourceTypes.isEmpty {
+            selectedTypes.formIntersection(resourceTypes.map(\.filterKey))
+        }
+    }
+
+    /// What VoiceOver hears when discovery ends.
+    private var discoveryAnnouncement: String? {
+        switch step {
+        case .pickObjects: "Adopt found \(objects.count) object\(objects.count == 1 ? "" : "s")."
+        case .failed(let message): "Discovery failed: \(message)"
+        default: nil
         }
     }
 
@@ -135,6 +163,19 @@ struct AdoptView: View {
                         .foregroundStyle(.secondary)
                 }
                 .controlSize(.small)
+                if isLoadingTypes {
+                    ProgressView("Loading object types…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let typesError {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("The list of object types couldn’t be read: \(typesError)", systemImage: "exclamationmark.triangle.fill")
+                            .font(.callout)
+                            .labelStyle(.tintedIcon(.orange))
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Try Again") { Task { await loadResourceTypes() } }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                } else {
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), alignment: .leading)], alignment: .leading, spacing: 4) {
                         ForEach(filteredTypes) { type in
@@ -148,6 +189,7 @@ struct AdoptView: View {
                             .font(.callout)
                         }
                     }
+                }
                 }
             }
             .padding()

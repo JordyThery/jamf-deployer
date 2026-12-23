@@ -28,6 +28,7 @@ struct ContentView: View {
         .frame(minWidth: 900, minHeight: 560)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
+                SaveFailureBar()
                 HistoryNoticeBar()
                 RequestWaitsBar()
             }
@@ -106,6 +107,37 @@ private struct RequestWaitsBar: View {
             .background(.bar)
             .overlay(alignment: .top) { Divider() }
             .accessibilityElement(children: .contain)
+            // once when the bar appears, not on every countdown tick
+            .onAppear { announce("\(text). Stop is in the bar at the bottom of the window.") }
+        }
+    }
+}
+
+/// A tenant record that couldn't be written: the screen already shows the
+/// change, so this says it isn't saved, with Try Again.
+private struct SaveFailureBar: View {
+    @Environment(TenantStore.self) private var tenantStore
+
+    var body: some View {
+        if let failure = tenantStore.saveFailure {
+            let text = "Changes to \(failure.tenantName) couldn’t be saved: \(failure.reason)"
+            HStack(spacing: 8) {
+                Label {
+                    Text(text)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .symbolRenderingMode(.multicolor)
+                }
+                .font(.callout)
+                Spacer()
+                Button("Try Again") { tenantStore.retryFailedSave() }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(.bar)
+            .overlay(alignment: .top) { Divider() }
+            .accessibilityElement(children: .contain)
+            .onAppear { announce(text) }
         }
     }
 }
@@ -120,9 +152,7 @@ private struct HistoryNoticeBar: View {
         if let findings = deployService.historyNotice, !findings.isEmpty {
             HStack(spacing: 8) {
                 Label {
-                    Text(deployService.isTeamMode
-                         ? "A deploy record holds something that looks like a secret, and it’s shared with your team."
-                         : "A deploy record holds something that looks like a secret, and it’s saved in the store.")
+                    Text(message)
                 } icon: {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .symbolRenderingMode(.multicolor)
@@ -137,6 +167,13 @@ private struct HistoryNoticeBar: View {
             .background(.bar)
             .overlay(alignment: .top) { Divider() }
             .accessibilityElement(children: .contain)
+            .onAppear { announce("\(message) Review is in the bar at the bottom of the window.") }
         }
+    }
+
+    private var message: String {
+        deployService.isTeamMode
+            ? "A deploy record holds something that looks like a secret, and it’s shared with your team."
+            : "A deploy record holds something that looks like a secret, and it’s saved in the store."
     }
 }

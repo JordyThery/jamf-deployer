@@ -9,6 +9,7 @@ struct BaselineEditorView: View {
     @Environment(TenantDeployService.self) private var deployService
     @Environment(AppState.self) private var appState
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.undoManager) private var undoManager
 
     let tenant: Tenant
     let catalog: LoadedCatalog
@@ -104,9 +105,12 @@ struct BaselineEditorView: View {
                     // catalog, so it can only be released, never deleted.
                     let isDeployed = tenant.deployedBlockVersions[selection.blockID] != nil
                     Button(isDeployed ? "Stop Managing" : "Remove from Baseline", role: isDeployed ? nil : .destructive) {
-                        updateBaseline { BaselineRules.droppingMissing(selection.blockID, in: $0) }
+                        updateBaseline(isDeployed ? "Stop Managing \(selection.blockID)" : "Remove \(selection.blockID) from Baseline") {
+                            BaselineRules.droppingMissing(selection.blockID, in: $0)
+                        }
                     }
                     .controlSize(.small)
+                    .accessibilityLabel(isDeployed ? "Stop Managing \(selection.blockID)" : "Remove \(selection.blockID) from Baseline")
                     .help(isDeployed
                         ? "Its objects stay in Jamf; the next deploy stops tracking them"
                         : "Removes the selection; nothing was deployed for it")
@@ -143,7 +147,7 @@ struct BaselineEditorView: View {
             Text("The preset replaces the current block selection. Deployed blocks it leaves out stop being managed; their objects stay in Jamf.")
         }
         .confirmationDialog(
-            "Remove “\(blockPendingRemoval?.name ?? "")” from the Baseline?",
+            "Remove “\(blockPendingRemoval?.name ?? "")” from the baseline?",
             isPresented: Binding(
                 get: { blockPendingRemoval != nil },
                 set: { if !$0 { blockPendingRemoval = nil } }
@@ -380,9 +384,9 @@ struct BaselineEditorView: View {
 
     /// Changes the baseline of the stored record, leaving the rest of it as
     /// the store has it.
-    private func updateBaseline(_ change: (Tenant) -> Tenant?) {
+    private func updateBaseline(_ actionName: String, _ change: (Tenant) -> Tenant?) {
         guard let updated = change(currentTenant) else { return }
-        tenantStore.update(updated)
+        tenantStore.updateBaseline(updated, undoManager: undoManager, actionName: actionName)
     }
 
     private func readFilledSecrets() {
@@ -403,7 +407,7 @@ struct BaselineEditorView: View {
         dependencyNotice = nil
         if on {
             guard let updated = BaselineRules.selecting(block, in: currentTenant, catalog: catalog) else { return }
-            tenantStore.update(updated)
+            tenantStore.updateBaseline(updated, undoManager: undoManager, actionName: "Select \(block.name)")
             if let selection = updated.blockSelections.last(where: { $0.blockID == block.id }),
                scopeProblem(block, selection: selection) != nil {
                 expandedBlockID = block.id
@@ -416,13 +420,15 @@ struct BaselineEditorView: View {
                 // Deployed blocks get the Remove / Stop managing choice.
                 blockPendingRemoval = block
             case .removed(let updated):
-                tenantStore.update(updated)
+                tenantStore.updateBaseline(updated, undoManager: undoManager, actionName: "Unselect \(block.name)")
             }
         }
     }
 
     private func confirmRemoval(_ block: BlockMetadata, keepInJamf: Bool) {
-        updateBaseline { BaselineRules.removing(block.id, keepInJamf: keepInJamf, in: $0) }
+        updateBaseline(keepInJamf ? "Stop Managing \(block.name)" : "Remove \(block.name)") {
+            BaselineRules.removing(block.id, keepInJamf: keepInJamf, in: $0)
+        }
     }
 
     private var selectedIDs: Set<String> {
@@ -468,7 +474,53 @@ struct BaselineEditorView: View {
     private func apply(_ preset: Preset) {
         let result = BaselineRules.applying(preset, to: currentTenant, catalog: catalog, supports: supports)
         presetSkippedNames = result.skipped
-        tenantStore.update(result.tenant)
+        tenantStore.updateBaseline(result.tenant, undoManager: undoManager, actionName: "Apply Preset")
+    }
+}
+
+extension TenantStore {
+    /// Saves a baseline change with Edit › Undo (⌘Z): Undo puts the block
+    /// selections and pending removals back as they were, leaving the rest
+    /// of the record (a later check or preflight) as stored; Redo makes the
+    /// change again. Once the tenant was deployed or handed over since,
+    /// Undo and Redo leave it alone: its removals may already have run.
+    func updateBaseline(_ updated: Tenant, undoManager: UndoManager?, actionName: String) {
+        guard let before = tenant(id: updated.id) else { return update(updated) }
+        update(updated)
+        registerBaselineUndo(undoManager, tenantID: updated.id, selections: before.blockSelections,
+                             removals: before.pendingRemovals, actionName: actionName)
+    }
+
+    /// What a deploy or hand-over changes; Undo only works while it's the same.
+    struct DeployMark: Equatable {
+        let deployed: [String: String]
+        let lastDeploy: Date?
+        let handOverPending: Bool
+        let mode: Tenant.Mode
+
+        init(_ tenant: Tenant) {
+            deployed = tenant.deployedBlockVersions
+            lastDeploy = tenant.lastDeploy?.date
+            handOverPending = tenant.handOverPending
+            mode = tenant.mode
+        }
+    }
+
+    private func registerBaselineUndo(_ undoManager: UndoManager?, tenantID: UUID, selections: [BlockSelection],
+                                      removals: [BlockRemoval], actionName: String) {
+        guard let undoManager, let now = tenant(id: tenantID) else { return }
+        let mark = DeployMark(now)
+        undoManager.registerUndo(withTarget: self) { [weak undoManager] store in
+            guard var current = store.tenant(id: tenantID), DeployMark(current) == mark else { return }
+            let redoSelections = current.blockSelections
+            let redoRemovals = current.pendingRemovals
+            current.blockSelections = selections
+            current.pendingRemovals = removals
+            store.update(current)
+            store.registerBaselineUndo(undoManager, tenantID: tenantID, selections: redoSelections,
+                                       removals: redoRemovals, actionName: actionName)
+        }
+        undoManager.setActionName(actionName)
     }
 }
 
@@ -476,6 +528,7 @@ struct BaselineEditorView: View {
 struct BlockSettingsForm: View {
     @Environment(TenantStore.self) private var tenantStore
     @Environment(ActivityLog.self) private var activityLog
+    @Environment(\.undoManager) private var undoManager
 
     let tenant: Tenant
     let block: BlockMetadata
@@ -602,7 +655,7 @@ struct BlockSettingsForm: View {
                 return ""
             },
             set: { tag in
-                mutateSelection { selection in
+                mutateSelection(undoName: "Change Scope of \(block.name)") { selection in
                     if tag.hasPrefix("existing:") {
                         let id = String(tag.dropFirst("existing:".count))
                         selection.existingScope = existingGroupChoices.first { $0.id == id }
@@ -655,7 +708,7 @@ struct BlockSettingsForm: View {
                 return "existing:\(ExistingObjectRef.noCategory.id)"
             },
             set: { tag in
-                mutateSelection { selection in
+                mutateSelection(undoName: "Change Category of \(block.name)") { selection in
                     if tag.hasPrefix("existing:") {
                         let id = String(tag.dropFirst("existing:".count))
                         selection.existingCategory = categoryChoices.first { $0.id == id }
@@ -799,7 +852,9 @@ struct BlockSettingsForm: View {
         )
     }
 
-    private func mutateSelection(_ mutate: (inout BlockSelection) -> Void) {
+    /// `undoName` registers Edit › Undo for pickers; typed settings rely on
+    /// the text field's own undo, not one step per keystroke.
+    private func mutateSelection(undoName: String? = nil, _ mutate: (inout BlockSelection) -> Void) {
         // the record as stored now, so a finished check or preflight is kept
         var tenantCopy = tenantStore.tenant(id: tenant.id) ?? tenant
         // An always-on block shows a form before any selection exists;
@@ -812,7 +867,11 @@ struct BlockSettingsForm: View {
             index = tenantCopy.blockSelections.count - 1
         }
         mutate(&tenantCopy.blockSelections[index])
-        tenantStore.update(tenantCopy)
+        if let undoName {
+            tenantStore.updateBaseline(tenantCopy, undoManager: undoManager, actionName: undoName)
+        } else {
+            tenantStore.update(tenantCopy)
+        }
     }
 }
 
@@ -828,6 +887,8 @@ struct SecretSettingField: View {
     /// What the Keychain holds, as last read or saved.
     @State private var stored: String?
     @State private var hasLoaded = false
+    /// The Keychain refused the last save; cleared by the next one that works.
+    @State private var saveFailed = false
     @FocusState private var isFocused: Bool
 
     init(tenantID: UUID, blockID: String, setting: BlockSetting, onSave: @escaping () -> Void = {}) {
@@ -842,6 +903,17 @@ struct SecretSettingField: View {
     }
 
     var body: some View {
+        secureField
+        if saveFailed {
+            Label("The Keychain refused to save this value. Try again, or check Keychain Access.",
+                  systemImage: "exclamationmark.triangle.fill")
+                .font(.caption)
+                .labelStyle(.tintedIcon(.red))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var secureField: some View {
         SecureField(title, text: $value)
             .focused($isFocused)
             .onSubmit(save)
@@ -867,7 +939,10 @@ struct SecretSettingField: View {
         guard hasLoaded, SecretSettingBuffer.needsSave(typed: value, stored: stored) else { return }
         if item.save(value) {
             stored = value
+            saveFailed = false
             onSave()
+        } else {
+            saveFailed = true
         }
     }
 }
@@ -1039,7 +1114,7 @@ struct SavePresetSheet: View {
         }
         .frame(width: 480, height: 400)
         .confirmationDialog(
-            "Replace the Existing Preset “\(name.trimmingCharacters(in: .whitespaces))”?",
+            "Replace the existing preset “\(name.trimmingCharacters(in: .whitespaces))”?",
             isPresented: $isConfirmingReplace,
             titleVisibility: .visible
         ) {

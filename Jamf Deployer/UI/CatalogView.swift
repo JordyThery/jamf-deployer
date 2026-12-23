@@ -74,11 +74,13 @@ struct CatalogView: View {
                     .padding()
                 }
             } else if let loadError {
-                ContentUnavailableView(
-                    "Catalog Unavailable",
-                    systemImage: "square.grid.2x2",
-                    description: Text(loadError)
-                )
+                ContentUnavailableView {
+                    Label("Catalog Unavailable", systemImage: "square.grid.2x2")
+                } description: {
+                    Text(loadError)
+                } actions: {
+                    Button("Try Again") { reloadCatalog() }
+                }
             } else {
                 ProgressView("Loading building blocks…")
             }
@@ -105,17 +107,17 @@ struct CatalogView: View {
         .reportsSheet("catalog", isOpen: isAddingGitSource || isManagingSources || selectedBlock != nil)
         .sheet(isPresented: $isAddingGitSource) {
             AddGitCatalogSheet { 
-                catalog = try? deployService.loadCatalog()
+                reloadCatalog()
             }
         }
         .sheet(item: $selectedBlock) { block in
             BlockDetailSheet(block: block, catalog: catalog) {
-                catalog = try? deployService.loadCatalog()
+                reloadCatalog()
             }
         }
         .sheet(isPresented: $isManagingSources) {
             ManageSourcesSheet(
-                onChanged: { catalog = try? deployService.loadCatalog() },
+                onChanged: { reloadCatalog() },
                 onAddGitCatalog: {
                     // Opened from the library, not on top of this sheet:
                     // nested sheets do not reliably receive clicks.
@@ -128,11 +130,22 @@ struct CatalogView: View {
             )
         }
         .task {
-            do {
-                catalog = try deployService.loadCatalog()
-            } catch {
-                loadError = error.localizedDescription
-            }
+            reloadCatalog()
+        }
+        .onChange(of: demoCatalogError) { _, message in
+            if let message { announce("The demo catalog couldn’t be added: \(message)") }
+        }
+    }
+
+    /// Every load and reload: a failure shows Catalog Unavailable with its
+    /// reason, instead of leaving the loading spinner up.
+    private func reloadCatalog() {
+        do {
+            catalog = try deployService.loadCatalog()
+            loadError = nil
+        } catch {
+            catalog = nil
+            loadError = error.localizedDescription
         }
     }
 
@@ -182,7 +195,7 @@ struct CatalogView: View {
                     url: Self.demoCatalogURL,
                     tag: latest
                 )
-                catalog = try? deployService.loadCatalog()
+                reloadCatalog()
             } catch {
                 demoCatalogError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             }
@@ -399,6 +412,17 @@ struct BlockDetailSheet: View {
                 .padding()
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            // Shown inline, like editError: an alert presented from this
+            // sheet is unreliable.
+            if let actionError {
+                Label(actionError, systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout)
+                    .labelStyle(.tintedIcon(.red))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal)
+                    .padding(.bottom, 8)
+            }
             }
         } footer: {
             if isEditingDetails {
@@ -450,15 +474,7 @@ struct BlockDetailSheet: View {
             Button("Delete Block", role: .destructive) { deleteBlock() }
         } message: {
             Text((tenantsUsingBlock.isEmpty ? "" : "Selected by \(tenantsUsingBlock.joined(separator: ", ")); their baselines fail to generate until it is removed there. ")
-                + "The block folder is deleted from its catalog source. Objects already deployed in Jamf aren’t touched.")
-        }
-        .alert(
-            "Action Failed",
-            isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })
-        ) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(actionError ?? "")
+                + "The block folder is moved to the Trash. Objects already deployed in Jamf aren’t touched.")
         }
         .frame(width: 560, height: 520)
         .task {
@@ -530,7 +546,7 @@ struct BlockDetailSheet: View {
     private func deleteBlock() {
         guard let catalog else { return }
         do {
-            try FileManager.default.removeItem(at: catalog.blockFolderURL(id: block.id))
+            try FileManager.default.trashItem(at: catalog.blockFolderURL(id: block.id), resultingItemURL: nil)
             onChanged()
             dismiss()
         } catch {
@@ -550,10 +566,13 @@ struct BlockDetailSheet: View {
             panel.canCreateDirectories = true
             panel.prompt = "Use Folder"
             panel.message = "Choose (or create) a folder to hold your blocks."
-            guard panel.runModal() == .OK, let url = panel.url,
-                  let created = try? catalogSources.addSource(name: url.lastPathComponent, folderURL: url)
-            else { return }
-            duplicate(into: created, catalog: catalog)
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            do {
+                let created = try catalogSources.addSource(name: url.lastPathComponent, folderURL: url)
+                duplicate(into: created, catalog: catalog)
+            } catch {
+                actionError = "The folder couldn’t be used for your blocks: \(error.localizedDescription)"
+            }
             return
         }
         duplicate(into: source, catalog: catalog)
@@ -570,14 +589,16 @@ struct BlockDetailSheet: View {
             try FileManager.default.createDirectory(
                 at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: catalog.blockFolderURL(id: block.id), to: destination)
-            let manifestURL = destination.appending(path: "block.json")
-            if let data = try? Data(contentsOf: manifestURL),
-               var object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
-                object["id"] = newID
-                object["name"] = "\(block.name) (Custom)"
-                if let updated = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]) {
-                    try? updated.write(to: manifestURL)
+            do {
+                try writeManifest(at: destination.appending(path: "block.json")) { object in
+                    object["id"] = newID
+                    object["name"] = "\(block.name) (Custom)"
                 }
+            } catch {
+                // A copy that kept the original ID would be a second block
+                // with the same ID in the library.
+                try? FileManager.default.removeItem(at: destination)
+                throw error
             }
             onChanged()
             dismiss()
@@ -589,7 +610,10 @@ struct BlockDetailSheet: View {
     /// Rewrites block.json in place; throws with the underlying reason.
     private func writeManifest(_ mutate: (inout [String: Any]) -> Void) throws {
         guard let catalog else { throw CocoaError(.fileNoSuchFile) }
-        let url = catalog.blockFolderURL(id: block.id).appending(path: "block.json")
+        try writeManifest(at: catalog.blockFolderURL(id: block.id).appending(path: "block.json"), mutate)
+    }
+
+    private func writeManifest(at url: URL, _ mutate: (inout [String: Any]) -> Void) throws {
         let data = try Data(contentsOf: url)
         guard var object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw CocoaError(.fileReadCorruptFile)
@@ -661,6 +685,7 @@ struct ManageSourcesSheet: View {
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
+                                .help(source.kind == .gitRepository ? (source.gitURL ?? source.path) : source.path)
                         }
                         Spacer()
                         if source.kind == .localFolder {
@@ -673,6 +698,7 @@ struct ManageSourcesSheet: View {
                             sourcePendingRemoval = source
                         }
                         .controlSize(.small)
+                        .accessibilityLabel("Remove \(source.name)")
                     }
                     .padding(.vertical, 4)
                 }
