@@ -1889,11 +1889,15 @@ final class TenantDeployService {
 
         // Preview stops when the team sync failed.
         try await syncBeforeEngineWork()
+        // Cancel stops only a running engine: pressed before one runs, the
+        // preview stops at the next of these checks instead of planning on.
+        try Task.checkCancellation()
         // Read after the pull: a teammate may have changed the baseline.
         let tenant = reattachOrphanedSelections(of: tenantStore.tenant(id: original.id) ?? original)
         guard !tenant.isHandedOver else { throw DeployError.handedOver }
 
         try await ensureCatalogCheckouts(for: tenant)
+        try Task.checkCancellation()
         let catalog = try loadCatalog(for: tenant)
         let output = try generateWorkspace(for: tenant, catalog: catalog)
 
@@ -1908,10 +1912,12 @@ final class TenantDeployService {
 
         phases[original.id] = .initializing
         logEngine("init", tenant: tenant)
+        try Task.checkCancellation()
         try await runEngine(runner, initArguments)
 
         phases[original.id] = .planning
         logEngine("plan", tenant: tenant)
+        try Task.checkCancellation()
         let planRun = try await runEngine(runner, planArguments)
         let plan = try await runner.showPlan(planFileName: "plan.bin")
 
@@ -2454,6 +2460,7 @@ final class TenantDeployService {
         } else if isTeamMode, let syncMessage {
             throw DeployError.teamSyncFailed(syncMessage)
         }
+        try Task.checkCancellation()
         // Read after the pull: a teammate may have changed the baseline.
         let tenant = tenantStore.tenant(id: original.id) ?? original
         guard !tenant.isHandedOver else { throw DeployError.handedOver }
@@ -2471,6 +2478,7 @@ final class TenantDeployService {
             plan = try await DemoDrift.refreshPlan(for: tenant, client: client)
         } else {
             try await ensureCatalogCheckouts(for: tenant)
+            try Task.checkCancellation()
             catalog = try loadCatalog(for: tenant)
             let output = try generateWorkspace(for: tenant, catalog: catalog)
             let runner = try await makeRunner(
@@ -2479,7 +2487,9 @@ final class TenantDeployService {
             )
 
             logEngine("check", tenant: tenant)
+            try Task.checkCancellation()
             try await runEngine(runner, ["init", "-input=false"])
+            try Task.checkCancellation()
             try await runEngine(runner, ["plan", "-refresh-only", "-input=false", "-out=drift.bin", "-json"] + Self.readParallelism(for: tenant))
             plan = try await runner.showPlan(planFileName: "drift.bin")
         }
