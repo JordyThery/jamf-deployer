@@ -114,6 +114,9 @@ struct RolloutView: View {
         }
         // resizable: long rings and their messages get room
         .frame(minWidth: 640, idealWidth: 640, maxWidth: .infinity, minHeight: 540, idealHeight: 540, maxHeight: .infinity)
+        .onChange(of: prepareError) { _, message in
+            if let message { announce("Staging failed: \(message)") }
+        }
     }
 
     private var isPreparing: Bool {

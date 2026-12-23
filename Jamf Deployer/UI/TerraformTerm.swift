@@ -29,6 +29,7 @@ struct TermLabel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(title)
+                .accessibilityAddTraits(.isHeader)
             TerraformTerm(term)
         }
     }

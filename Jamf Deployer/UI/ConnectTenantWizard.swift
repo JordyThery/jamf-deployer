@@ -442,6 +442,8 @@ struct ConnectTenantWizard: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
+                    .statusRowAccessibility(title: check.title, status: indicator(for: check.outcome),
+                                            detail: check.detail)
                 }
             }
         }
@@ -496,6 +498,11 @@ struct ConnectTenantWizard: View {
             checks = result.checks
             report = result
             isRunningPreflight = false
+            let failed = result.checks.filter { $0.outcome == .fail }.count
+            let warned = result.checks.filter { $0.outcome == .warn }.count
+            announce(failed > 0 ? "Preflight finished. \(failed) check\(failed == 1 ? "" : "s") failed."
+                : warned > 0 ? "Preflight finished. \(warned) check\(warned == 1 ? " needs" : "s need") review."
+                : "Preflight finished. All checks passed.")
         }
     }
 

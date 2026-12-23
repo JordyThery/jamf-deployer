@@ -1,4 +1,37 @@
 import SwiftUI
+import JTKit
+
+/// Tells VoiceOver about a result or error that otherwise only shows on screen.
+func announce(_ message: String) {
+    AccessibilityNotification.Announcement(message).post()
+}
+
+extension View {
+    /// One VoiceOver stop for a status row, name first: "Permissions,
+    /// Failed. Missing Read Policies." instead of three stops, status first.
+    func statusRowAccessibility(title: String, status: StatusIndicator, detail: String) -> some View {
+        statusRowAccessibility(title: title, status: status.spokenLabel, detail: detail)
+    }
+
+    func statusRowAccessibility(title: String, status: String, detail: String) -> some View {
+        accessibilityElement(children: .ignore)
+            .accessibilityLabel(title)
+            .accessibilityValue(detail.isEmpty ? status : "\(status). \(detail)")
+    }
+}
+
+extension StatusIndicator {
+    /// The same words as the icon's own accessibility label.
+    var spokenLabel: String {
+        switch self {
+        case .success: "Passed"
+        case .failure: "Failed"
+        case .warning: "Needs attention"
+        case .neutral: "Not applicable"
+        case .running: "In progress"
+        }
+    }
+}
 
 /// A status or warning line whose symbol carries the color while the text
 /// keeps the readable label color, as JTKit's `StatusIndicator` does.

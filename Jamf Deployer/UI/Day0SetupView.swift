@@ -113,6 +113,8 @@ struct Day0SetupView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                 }
+                .statusRowAccessibility(title: step.title, status: statusWord(step.state),
+                                        detail: detailText(step.state))
                 if case .pending = step.state {
                     actions(for: step, service: service)
                 } else if case .skipped = step.state {
@@ -126,6 +128,7 @@ struct Day0SetupView: View {
         } label: {
             HStack {
                 Text(step.title)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 if case .pending = step.state {
                     Button("Skip for Now") { setSkipped(step.id, true) }
@@ -233,6 +236,17 @@ struct Day0SetupView: View {
         }
     }
 
+    /// What VoiceOver says for the state, before the detail.
+    private func statusWord(_ state: Day0Step.State) -> String {
+        switch state {
+        case .done: "Done"
+        case .pending: "To do"
+        case .info: "Information"
+        case .skipped: "Skipped"
+        case .unknown: "Not checked"
+        }
+    }
+
     private func detailText(_ state: Day0Step.State) -> String {
         switch state {
         case .done(let detail), .pending(let detail), .info(let detail), .unknown(let detail):
@@ -285,7 +299,9 @@ struct Day0SetupView: View {
                 }
             }
             if let failure {
-                actionError = "\(label): \((failure as? LocalizedError)?.errorDescription ?? failure.localizedDescription)"
+                let message = "\(label): \((failure as? LocalizedError)?.errorDescription ?? failure.localizedDescription)"
+                actionError = message
+                announce("Day 0 step failed. \(message)")
             }
         }
     }

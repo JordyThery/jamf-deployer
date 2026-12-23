@@ -96,7 +96,8 @@ struct AppStorePickerView: View {
             Button("Done") { dismiss() }
                 .buttonStyle(.borderedProminent)
         }
-        .frame(width: 760, height: 540)
+        .frame(minWidth: 760, idealWidth: 760, maxWidth: .infinity,
+               minHeight: 540, idealHeight: 540, maxHeight: .infinity)
         .task { await loadLocations() }
         .task {
             categories = (try? await ExistingObjectService.categories(tenant: tenant, activityLog: activityLog)) ?? []
@@ -196,6 +197,8 @@ struct AppStorePickerView: View {
                 }
             }
             .controlSize(.small)
+            .accessibilityLabel(isSelected ? "Remove \(item.name)" : "Add \(item.name)")
+            .accessibilityIdentifier(isSelected ? "Remove" : "Add")
         }
         .padding(.vertical, 2)
     }

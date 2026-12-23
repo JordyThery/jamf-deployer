@@ -109,7 +109,8 @@ struct OverrideEditorView: View {
                 .keyboardShortcut(.defaultAction)
                 .disabled(!canStage)
         }
-        .frame(width: 680, height: 560)
+        .frame(minWidth: 680, idealWidth: 680, maxWidth: .infinity,
+               minHeight: 560, idealHeight: 560, maxHeight: .infinity)
         .task {
             do {
                 catalog = try await SchemaProvider.shared.catalog(tools: deployService.tools)

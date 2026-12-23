@@ -75,7 +75,9 @@ struct RepositoryExportSheet: View {
                     .disabled(!canExport)
             }
         }
-        .frame(width: 620, height: 720)
+        // the main window can be as short as 560: the grouped Form scrolls
+        .frame(minWidth: 620, idealWidth: 620, maxWidth: .infinity,
+               minHeight: 520, idealHeight: 720, maxHeight: .infinity)
         .onAppear {
             // Moving archives tenants here, so the choice is always explicit
             // unless there is only one.
@@ -122,6 +124,7 @@ struct RepositoryExportSheet: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                             .foregroundStyle(folder == nil ? .secondary : .primary)
+                            .help(folder?.path(percentEncoded: false) ?? "")
                         Button("Choose…") { chooseFolder() }
                     }
                 }
@@ -229,9 +232,14 @@ struct RepositoryExportSheet: View {
         Task {
             defer { isWorking = false }
             do {
-                result = try await deployService.exportRepository(selected, to: folder, remote: remote)
+                let exported = try await deployService.exportRepository(selected, to: folder, remote: remote)
+                result = exported
+                let count = exported.tenantFolders.count
+                announce("\(exported.moved ? "Moved" : "Exported") \(count) tenant\(count == 1 ? "" : "s").")
             } catch {
-                errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                errorMessage = message
+                announce("Export failed: \(message)")
             }
         }
     }

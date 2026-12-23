@@ -53,7 +53,8 @@ struct AppCatalogPickerView: View {
             Button("Done") { dismiss() }
                 .buttonStyle(.borderedProminent)
         }
-        .frame(width: 760, height: 540)
+        .frame(minWidth: 760, idealWidth: 760, maxWidth: .infinity,
+               minHeight: 540, idealHeight: 540, maxHeight: .infinity)
         .task {
             search()
         }
@@ -165,6 +166,8 @@ struct AppCatalogPickerView: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
+            .accessibilityLabel(isSelected ? "Remove \(title.titleName)" : "Add \(title.titleName)")
+            .accessibilityIdentifier(isSelected ? "Remove" : "Add")
         }
         .padding(.vertical, 2)
     }
