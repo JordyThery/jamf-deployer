@@ -242,9 +242,31 @@ public nonisolated enum SecretScan {
             rule("Password value in HCL attribute",
                  #"(?i)\b"# + key + #"\\?["']?[ \t]*[:=][ \t]*'([^'\n]{6,}?)'"#,
                  value: 2, key: 1),
+            // `local`, `readonly`, `declare` and `typeset` (with flags) too.
             rule("Password value in a script",
-                 #"(?im)^[ \t]*(?:export[ \t]+)?([A-Za-z_]{0,40}(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY)[A-Za-z_]{0,40})=([^\s"';#`(\\][^\s;#`\\]{5,})"#,
+                 #"(?im)^[ \t]*(?:(?:export|local|readonly|declare|typeset)(?:[ \t]+-[A-Za-z]+)*[ \t]+)?([A-Za-z_]{0,40}(?:PASS|PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY)[A-Za-z_]{0,40})=([^\s"';#`(\\][^\s;#`\\]{5,})"#,
                  value: 2, key: 1),
+            // sysadminctl -password, jamf createAccount -password, -adminPassword.
+            rule("Password in a command-line flag",
+                 #"(?:^|[\s(])-(?:admin)?[Pp]ass(?:word)?[ \t]+([^\s"'$\\-][^\s"'\\]{5,})"#,
+                 value: 1),
+            // Quoted, possibly with spaces; in JSON the quotes are `\"`.
+            rule("Password in a command-line flag",
+                 #"(?:^|[\s(])-(?:admin)?[Pp]ass(?:word)?[ \t]+\\?["']([^"'$\\\n][^"'\\\n]{5,})\\?["']"#,
+                 value: 1),
+            rule("Password in a command-line flag",
+                 #"\bunlock-keychain\b[^\n]*?[ \t]-p[ \t]+\\?["']?([^\s"'$\\-][^\s"'\\]{3,})"#,
+                 value: 1),
+            // https://user:pass@host, mount_smbfs //user:pass@server/share.
+            rule("Password in an address",
+                 #"(?:://|(?:^|[\s"'=(])//)[^\s/:@"'$]+:([^\s/@"'$\\][^\s/@"'\\]{3,})@"#,
+                 value: 1),
+            rule("Password or secret in plist/XML configuration",
+                 #"(?i)<(pass(?:word|wd)?|secret|token|api_?key)>([^<$]{4,})<\\?/\1>"#,
+                 value: 2, key: 1),
+            rule("Credential in an API key header",
+                 #"(?i)\bX-API-Key\\?["']?[ \t]*:[ \t]*\\?["']?([^\s"'$\\][^\s"'\\]{7,})"#,
+                 value: 1),
             // curl -u user:pass, -su, --user=user:pass (wget, httpie alike).
             rule("Password in a command-line credential",
                  #"(?:^|[\s(])(?:-[A-Za-z]*u|--user)(?:[ \t]+|=)\\?["']?[^\s"':\\]+:(?=[^\s"'\\]{4,})([^\s"'\\]*[^\s"'\\0-9][^\s"'\\]*)\\?["']?"#,

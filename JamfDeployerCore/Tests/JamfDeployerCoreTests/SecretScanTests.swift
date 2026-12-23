@@ -104,6 +104,13 @@ struct SecretScanTests {
         #"header = "Authorization: Basic " + credentials"#,
         "docker run -u 1000:1000 image",
         #"sort -u names.txt"#,
+        #"sysadminctl -addUser ladmin -password "$ADMIN_PASSWORD" -admin"#,
+        "sysadminctl -addUser ladmin -password - -admin",
+        "security unlock-keychain -p \"$KEYCHAIN_PASSWORD\" login.keychain",
+        #"curl "https://${API_USER}:${API_PASS}@example.com""#,
+        "<password>$PASSWORD</password>",
+        "git clone https://github.com/example/repo.git",
+        "BYPASS=$1",
     ])
     func ignoresReferencesAndPlaceholders(_ text: String) {
         #expect(SecretScan.scan(text: text, path: "x").isEmpty)
@@ -132,6 +139,17 @@ struct SecretScanTests {
         // A history plan: JSON escapes slashes, newlines and quotes.
         #"{"payloads":"<plist><dict><key>Password<\/key>\n\t<string>FAKE-NotARealWifi-456<\/string><\/dict><\/plist>"}"#,
         ##"{"script_contents":"#!/bin/sh\ncurl -su \"api:FAKE-Hunter2!\" https://example.com\n"}"##,
+        // Flags, addresses, other names, XML elements and API key headers.
+        "sysadminctl -addUser ladmin -password FAKEHunter2024! -admin",
+        #"sysadminctl -addUser ladmin -password "FAKE Hunter 2024" -admin"#,
+        "jamf createAccount -username ladmin -realname Admin -password FAKEHunter2024!",
+        "security unlock-keychain -p FAKEpw99 ~/Library/Keychains/login.keychain-db",
+        "curl https://apiuser:FAKEHunter2024!@example.com/api",
+        "mount_smbfs //svc:FAKEHunter2024!@server.example.com/share /Volumes/share",
+        "apiPass=FAKEHunter2024!",
+        "local adminPassword=FAKEHunter2024!",
+        "<password>FAKEHunter2024!</password>",
+        #"curl -H "X-API-Key: FAKEabcdef123456" https://example.com"#,
     ])
     func findsSecrets(_ text: String) {
         #expect(SecretScan.scan(text: text, path: "x").count == 1, "\(text)")

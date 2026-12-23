@@ -12,6 +12,7 @@
 - Adopt keeps a secret with a backslash, a quote, a tab, `${` or several lines exactly as it is in Jamf. Before, the Keychain could get the escaped text, and the next deploy wrote that into Jamf.
 - Capture with “Choose scope and category per tenant” stops with an explanation when the export scopes objects to both Jamf Pro groups and Platform device groups, instead of making a block whose previews fail.
 - Exported repositories: a queued Plan no longer cancels an Apply, Restore or Destroy waiting for the same tenant. The README and pull request template say that a merge applies a fresh plan, so Plan should run again right before merging.
+- The check before every store commit also finds passwords given as a command-line flag (`sysadminctl`, `jamf createAccount`, `security unlock-keychain`), in an address (`https://user:password@…`, `//user:password@server`), in `<password>` elements, in API key headers, and in script variables declared with `local`, `readonly`, `declare` or `typeset`.
 
 ## 1.3.4 — 2026-12-03
 
