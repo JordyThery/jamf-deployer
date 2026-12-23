@@ -26,6 +26,7 @@ jobs:
     concurrency:
       group: tenant-${{ inputs.tenant }}
       cancel-in-progress: false
+      queue: max
     env:
       TENANT: ${{ inputs.tenant }}
       # Credentials from the tenant's Environment: JAMFPLATFORM_* for tenants

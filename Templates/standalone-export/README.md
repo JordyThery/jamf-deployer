@@ -37,7 +37,10 @@ scripts/                  new-tenant.sh and hand-over.sh, run on your Mac
    one comment per tenant on the pull request with its plan.
 2. **Review and merge.** The review is the approval: the Apply workflow applies
    the merged change to each tenant it touched. A change to a shared module
-   plans and applies every tenant.
+   plans and applies every tenant. The merge applies a fresh plan, not the one
+   in the comment: anything changed in Jamf since that plan would be put back.
+   Re-run Plan (or push) right before merging, and check the newest comment.
+   A Restore works the same way: it applies whatever differs at that moment.
 3. **Changes made in Jamf are caught weekly.** The Check for changes workflow
    plans every tenant on Monday morning (or on demand). When something was
    changed directly in Jamf, it opens an issue named `Changed in Jamf: <tenant>`

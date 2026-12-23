@@ -74,6 +74,7 @@ jobs:
     concurrency:
       group: tenant-${{ matrix.tenant }}
       cancel-in-progress: false
+      queue: max
     env:
       TENANT: ${{ matrix.tenant }}
       # Credentials from the tenant's Environment: JAMFPLATFORM_* for tenants

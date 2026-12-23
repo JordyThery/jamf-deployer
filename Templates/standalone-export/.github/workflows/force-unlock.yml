@@ -29,6 +29,7 @@ jobs:
     concurrency:
       group: tenant-${{ inputs.tenant }}
       cancel-in-progress: false
+      queue: max
     env:
       TENANT: ${{ inputs.tenant }}
     steps:

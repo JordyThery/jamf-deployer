@@ -233,3 +233,27 @@ class NotInCodeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ConcurrencyQueueTests(unittest.TestCase):
+    """GitHub keeps one pending job per concurrency group unless asked to
+    queue: a queued Plan must never cancel a waiting Apply, Restore or Destroy."""
+
+    def test_every_concurrency_group_queues(self):
+        folder = os.path.join(TEMPLATE, ".github", "workflows")
+        for name in sorted(os.listdir(folder)):
+            if not name.endswith(".yml"):
+                continue
+            lines = read(os.path.join(folder, name)).splitlines()
+            for index, line in enumerate(lines):
+                if line.strip() != "concurrency:":
+                    continue
+                indent = len(line) - len(line.lstrip()) + 2
+                block = []
+                for following in lines[index + 1:]:
+                    if following.strip() and len(following) - len(following.lstrip()) < indent:
+                        break
+                    block.append(following.strip())
+                with self.subTest(workflow=name, line=index + 1):
+                    self.assertIn("queue: max", block)
+                    self.assertNotIn("cancel-in-progress: true", block)
