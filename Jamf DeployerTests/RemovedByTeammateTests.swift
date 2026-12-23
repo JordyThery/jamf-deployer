@@ -28,4 +28,22 @@ struct RemovedByTeammateTests {
         #expect(forgotten == [gone.id])
         #expect(store.tenant(id: kept.id) != nil)
     }
+
+    @Test("A store that can't be listed (moved aside during a join) forgets nothing")
+    func missingStoreForgetsNothing() throws {
+        let root = TestGit.folder("removed-missing")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = TenantStore(rootURL: root.appending(path: "store/tenants"))
+        var forgotten: [UUID] = []
+        store.forgetRemoved = { forgotten.append($0) }
+        let tenant = Tenant(name: "Kept", region: .us, clientID: "client", environmentID: "env", isProduction: false)
+        store.add(tenant)
+
+        // what Join does before the cloned store takes its place
+        try FileManager.default.moveItem(at: root.appending(path: "store"), to: root.appending(path: "store-replaced"))
+
+        #expect(store.reload().isEmpty)
+        #expect(forgotten.isEmpty)
+        #expect(store.tenant(id: tenant.id) != nil)
+    }
 }

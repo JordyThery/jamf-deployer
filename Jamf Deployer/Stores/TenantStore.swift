@@ -38,7 +38,10 @@ final class TenantStore {
     @discardableResult
     func reload() -> [UUID] {
         let before = tenants.map(\.id)
-        load()
+        // A tenants folder that can't be listed (the store moved aside
+        // during a join, or gone) says nothing about removals: every record
+        // would look gone, and every tenant would lose its secrets.
+        guard load() else { return [] }
         // Gone means no record file at all: an unreadable one is kept.
         let removed = before.filter { !FileManager.default.fileExists(atPath: recordURL(for: $0).path) }
         removed.forEach(forgetRemoved)
@@ -102,12 +105,14 @@ final class TenantStore {
         try? FileManager.default.removeItem(at: workspaceURL(for: tenant))
     }
 
-    private func load() {
+    /// False when the tenants folder couldn't be listed; the list stays as it was.
+    @discardableResult
+    private func load() -> Bool {
         let fileManager = FileManager.default
         guard let folders = try? fileManager.contentsOfDirectory(
             at: rootURL,
             includingPropertiesForKeys: nil
-        ) else { return }
+        ) else { return false }
 
         var loaded: [Tenant] = []
         var unreadable: [URL] = []
@@ -123,6 +128,7 @@ final class TenantStore {
         }
         tenants = loaded.sorted { $0.createdAt < $1.createdAt }
         unreadableFiles = unreadable
+        return true
     }
 
     private func save(_ tenant: Tenant) {
