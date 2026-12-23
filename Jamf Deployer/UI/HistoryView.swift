@@ -18,6 +18,12 @@ struct HistoryView: View {
     @State private var rollbackMessage: String?
     @State private var rollbackFailed = false
     @State private var rowPendingRollback: Row?
+    /// Empty until a column heading is clicked: the rows keep their order.
+    @State private var sortOrder: [KeyPathComparator<Row>] = []
+
+    private var sortedRows: [Row] {
+        sortOrder.isEmpty ? rows : rows.sorted(using: sortOrder)
+    }
 
     var body: some View {
         Group {
@@ -28,15 +34,15 @@ struct HistoryView: View {
                     description: Text("Every deploy is recorded here: who ran it, when, and what changed.")
                 )
             } else {
-                Table(rows) {
-                    TableColumn("When") { row in
+                Table(sortedRows, sortOrder: $sortOrder) {
+                    TableColumn("When", value: \.entry.date) { row in
                         Text(row.entry.date, format: .dateTime.day().month().hour().minute())
                     }
                     .width(130)
-                    TableColumn("Tenant") { row in
+                    TableColumn("Tenant", value: \.tenantName) { row in
                         Text(row.tenantName)
                     }
-                    TableColumn("Who") { row in
+                    TableColumn("Who", value: \.entry.engineerName) { row in
                         Text(row.entry.engineerName)
                     }
                     TableColumn("Changes") { row in
@@ -52,7 +58,7 @@ struct HistoryView: View {
                                 .labelStyle(.tintedIcon(.yellow))
                         }
                     }
-                    TableColumn("Roll back") { row in
+                    TableColumn("Roll Back") { row in
                         Button("Roll Back…") {
                             rowPendingRollback = row
                         }

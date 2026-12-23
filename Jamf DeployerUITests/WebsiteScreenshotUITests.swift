@@ -33,7 +33,7 @@ final class WebsiteScreenshotUITests: DeployerUITestCase {
         // The dashboard after Check All Tenants: sync state, baseline size,
         // last deploy and both token columns filled in.
         openSidebar("Dashboard")
-        XCTAssertTrue(any("ADE token").waitForExistence(timeout: 10), "The dashboard didn't open")
+        XCTAssertTrue(any("ADE Token").waitForExistence(timeout: 10), "The dashboard didn't open")
         tap(app.menuBars.menuBarItems["Tenant"])
         tap(app.menuBars.menuItems["Check All Tenants"], timeout: 10)
         XCTAssertTrue(any("In sync").waitForExistence(timeout: 60), "Contoso Lab isn't shown in sync")

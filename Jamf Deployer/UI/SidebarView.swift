@@ -112,7 +112,7 @@ struct SidebarView: View {
             .tourAnchor(TourAnchor.catalog)
         }
         .confirmationDialog(
-            "Remove “\(tenantPendingRemoval?.name ?? "")” from This App?",
+            "Remove “\(tenantPendingRemoval?.name ?? "")” from this app?",
             isPresented: Binding(
                 get: { tenantPendingRemoval != nil },
                 set: { if !$0 { tenantPendingRemoval = nil } }
@@ -128,7 +128,7 @@ struct SidebarView: View {
         }
         // A managed tenant's state goes with it: type its name, as for Hand Over.
         .alert(
-            "Remove “\(managedTenantPendingRemoval?.name ?? "")” from This App?",
+            "Remove “\(managedTenantPendingRemoval?.name ?? "")” from this app?",
             isPresented: Binding(
                 get: { managedTenantPendingRemoval != nil },
                 set: { if !$0 { managedTenantPendingRemoval = nil } }

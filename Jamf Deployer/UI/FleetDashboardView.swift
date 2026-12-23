@@ -8,18 +8,26 @@ struct FleetDashboardView: View {
     @Environment(TenantDeployService.self) private var deployService
     @Environment(AppState.self) private var appState
     @State private var catalog: LoadedCatalog?
+    /// Why the catalog couldn't be loaded: newer block versions can't be shown.
+    @State private var catalogError: String?
     @Binding var selection: SidebarSelection?
     @Binding var isConnectingTenant: Bool
     @State private var searchText = ""
-    @State private var showsOnlyNeedsAttention = false
+    @State private var sortOrder: [KeyPathComparator<Tenant>] = []
     @State private var isRollingOut = false
     @State private var isExporting = false
     @State private var isSyncing = false
     /// Rows chosen with the keyboard or a click; Return opens the tenant.
     @State private var tableSelection = Set<Tenant.ID>()
 
+    private var showsOnlyNeedsAttention: Bool {
+        appState.showsOnlyNeedsAttention
+    }
+
+    /// Filtered, then sorted by the clicked column; unsorted keeps the
+    /// store's order, as before.
     private var rows: [Tenant] {
-        tenantStore.tenants.filter { tenant in
+        let filtered = tenantStore.tenants.filter { tenant in
             if showsOnlyNeedsAttention {
                 let needsAttention = tenant.preflight?.allGreen == false
                     || !tenant.outstandingDrift.isEmpty
@@ -32,6 +40,7 @@ struct FleetDashboardView: View {
             guard !searchText.isEmpty else { return true }
             return tenant.name.localizedCaseInsensitiveContains(searchText)
         }
+        return sortOrder.isEmpty ? filtered : filtered.sorted(using: sortOrder)
     }
 
     var body: some View {
@@ -48,8 +57,8 @@ struct FleetDashboardView: View {
                     .buttonStyle(.borderedProminent)
                 }
             } else {
-                Table(rows, selection: $tableSelection) {
-                    TableColumn("Tenant") { tenant in
+                Table(rows, selection: $tableSelection, sortOrder: $sortOrder) {
+                    TableColumn("Tenant", value: \.name) { tenant in
                         HStack(spacing: 6) {
                             Text(tenant.name)
                                 .font(.body.weight(.medium))
@@ -68,7 +77,7 @@ struct FleetDashboardView: View {
                             statusLabel(for: tenant)
                         }
                     }
-                    TableColumn("Jamf Pro") { tenant in
+                    TableColumn("Jamf Pro", value: \.sortableJamfProVersion) { tenant in
                         Text(tenant.preflight.flatMap(\.jamfProVersion).map(PreflightService.displayVersion) ?? "—")
                             .font(.body.monospaced())
                     }
@@ -77,7 +86,7 @@ struct FleetDashboardView: View {
                         baselineCell(for: tenant)
                     }
                     .width(110)
-                    TableColumn("Last deploy") { tenant in
+                    TableColumn("Last Deploy", value: \.sortableLastDeploy) { tenant in
                         if let deploy = tenant.lastDeploy {
                             Text(deploy.date, format: .dateTime.day().month().hour().minute())
                         } else {
@@ -85,11 +94,26 @@ struct FleetDashboardView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    TableColumn("ADE token") { tenant in
+                    TableColumn("ADE Token", value: \.sortableADEExpiry) { tenant in
                         expiryText(tenant.preflight?.adeTokenExpiration)
                     }
-                    TableColumn("Apps and Books token") { tenant in
+                    TableColumn("Apps and Books Token", value: \.sortableVPPExpiry) { tenant in
                         expiryText(tenant.preflight?.vppTokenExpiration)
+                    }
+                }
+                .overlay {
+                    if rows.isEmpty {
+                        if !searchText.isEmpty {
+                            ContentUnavailableView.search(text: searchText)
+                        } else if showsOnlyNeedsAttention {
+                            ContentUnavailableView {
+                                Label("Nothing Needs Attention", systemImage: "checkmark.circle")
+                            } description: {
+                                Text("No tenant has failed checks, changes made in Jamf or tokens about to expire.")
+                            } actions: {
+                                Button("Show All Tenants") { appState.showsOnlyNeedsAttention = false }
+                            }
+                        }
                     }
                 }
                 .contextMenu(forSelectionType: Tenant.ID.self) { ids in
@@ -104,12 +128,18 @@ struct FleetDashboardView: View {
                 .searchable(text: $searchText, placement: .toolbar, prompt: "Search tenants")
             }
         }
-        .navigationTitle("Fleet")
+        .navigationTitle("Dashboard")
         .task {
-            catalog = try? deployService.loadCatalog()
+            do {
+                catalog = try deployService.loadCatalog()
+                catalogError = nil
+            } catch {
+                catalog = nil
+                catalogError = error.localizedDescription
+            }
         }
         .toolbar {
-            Toggle(isOn: $showsOnlyNeedsAttention) {
+            Toggle(isOn: Bindable(appState).showsOnlyNeedsAttention) {
                 Label("Needs Attention", systemImage: "exclamationmark.triangle")
             }
             .help("Show only tenants that need attention")
@@ -127,7 +157,7 @@ struct FleetDashboardView: View {
                         isSyncing = false
                     }
                 } label: {
-                    Label("Sync", systemImage: "arrow.triangle.2.circlepath")
+                    Label("Sync Now", systemImage: "arrow.triangle.2.circlepath")
                 }
                 .disabled(isSyncing)
                 .help("Pull the latest tenant records and locks from the team space")
@@ -248,9 +278,10 @@ struct FleetDashboardView: View {
                     StatusBadge("Update available", style: .warning)
                 }
             }
-            .help(updates > 0
-                ? "\(updates) block\(updates == 1 ? " has" : "s have") a newer version in the catalog — preview the tenant to apply it"
-                : "Deployed blocks match the catalog")
+            .help(catalogError.map { "The catalog couldn’t be loaded, so newer block versions aren’t shown: \($0)" }
+                ?? (updates > 0
+                    ? "\(updates) block\(updates == 1 ? " has" : "s have") a newer version in the catalog — preview the tenant to apply it"
+                    : "Deployed blocks match the catalog"))
         }
     }
 
@@ -292,6 +323,29 @@ struct FleetDashboardView: View {
     }
 
     private func parseExpiry(_ raw: String) -> Date? {
+        Tenant.parseExpiry(raw)
+    }
+}
+
+/// Values the Dashboard's columns sort by; a missing value sorts first.
+extension Tenant {
+    var sortableJamfProVersion: String {
+        preflight.flatMap(\.jamfProVersion).map(PreflightService.displayVersion) ?? ""
+    }
+
+    var sortableLastDeploy: Date {
+        lastDeploy?.date ?? .distantPast
+    }
+
+    var sortableADEExpiry: Date {
+        preflight?.adeTokenExpiration.flatMap(Tenant.parseExpiry) ?? .distantPast
+    }
+
+    var sortableVPPExpiry: Date {
+        preflight?.vppTokenExpiration.flatMap(Tenant.parseExpiry) ?? .distantPast
+    }
+
+    static func parseExpiry(_ raw: String) -> Date? {
         if let date = try? Date(raw, strategy: .iso8601) {
             return date
         }

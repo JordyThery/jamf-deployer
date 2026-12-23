@@ -410,7 +410,7 @@ struct PreviewDeploySheet: View {
                         let terminal = URL(filePath: "/System/Applications/Utilities/Terminal.app")
                         NSWorkspace.shared.open([workspace], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration())
                     }
-                    Link("Learn more", destination: DocsLinks.stage(1))
+                    Link("Learn More", destination: DocsLinks.stage(1))
                 }
             }
         }

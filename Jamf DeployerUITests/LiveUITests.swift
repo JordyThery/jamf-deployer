@@ -128,7 +128,7 @@ final class LiveUITests: LiveDeployerUITestCase {
         ensureTerraform(on: source)
 
         // A building block from a few of production's categories (read only).
-        export(kind: "Building block", resourceType: "category", from: source)
+        export(kind: "Building Block", resourceType: "category", from: source)
         XCTAssertTrue(anyContaining("selected)").waitForExistence(timeout: 900), "The export did not finish")
         // the object list's None (the first belongs to the type list)
         tap(app.buttons.matching(NSPredicate(format: "identifier == 'None'")).element(boundBy: 1), timeout: 10)

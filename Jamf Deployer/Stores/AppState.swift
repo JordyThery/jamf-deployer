@@ -8,6 +8,10 @@ final class AppState {
     /// menu changes it.
     var selection: SidebarSelection? = .fleet
 
+    /// The Dashboard's Needs Attention filter, here so the View menu has it
+    /// too, not only the toolbar.
+    var showsOnlyNeedsAttention = false
+
     /// Bumped by Tenant › Preview Changes… (⌘P); the tenant
     /// detail view opens the preview sheet in response.
     var previewRequestCount = 0

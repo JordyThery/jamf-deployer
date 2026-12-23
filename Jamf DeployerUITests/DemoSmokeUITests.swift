@@ -95,8 +95,8 @@ final class DemoSmokeUITests: DeployerUITestCase {
     func test10CheckAllTenantsAndTokenColumns() {
         XCTAssertTrue(mainWindow.waitForExistence(timeout: 20))
         openSidebar("Dashboard")
-        XCTAssertTrue(any("ADE token").waitForExistence(timeout: 10), "No ADE token column")
-        XCTAssertTrue(any("Apps and Books token").exists, "No Apps and Books token column")
+        XCTAssertTrue(any("ADE Token").waitForExistence(timeout: 10), "No ADE token column")
+        XCTAssertTrue(any("Apps and Books Token").exists, "No Apps and Books token column")
         XCTAssertTrue(any("Not checked yet").waitForExistence(timeout: 10), "The demo tenants start unchecked")
 
         tap(app.menuBars.menuBarItems["Tenant"])
@@ -127,13 +127,14 @@ final class DemoSmokeUITests: DeployerUITestCase {
         let run = mainWindow.buttons["Run Preflight"]
         scrollIntoView(run)
         tap(run, timeout: 10)
-        XCTAssertTrue(any("Signed in to the Jamf Platform API.").waitForExistence(timeout: 30), "Credentials didn’t pass")
+        // a status row is one VoiceOver element: name as label, "status. detail" as value
+        XCTAssertTrue(anyContaining("Signed in to the Jamf Platform API.").waitForExistence(timeout: 30), "Credentials didn’t pass")
         // The button reads "Checking…" while the checks run.
         XCTAssertTrue(waitEnabled(mainWindow.buttons["Run Preflight"], timeout: 30), "The preflight didn’t finish")
         for title in ["Credentials", "Read categories", "Read scripts", "Read Automated Device Enrollment", "Read Apps and Books"] {
             XCTAssertTrue(any(title).exists, "No preflight row \(title)")
         }
-        let allowed = app.staticTexts.matching(NSPredicate(format: "value == 'Allowed.' OR label == 'Allowed.'")).count
+        let allowed = app.descendants(matching: .any).matching(NSPredicate(format: "value ENDSWITH '. Allowed.' OR value == 'Allowed.' OR label == 'Allowed.'")).count
         XCTAssertGreaterThanOrEqual(allowed, 4, "Not every permission row passed")
         XCTAssertFalse(anyContaining("Not allowed.").exists, "A permission row failed")
         XCTAssertFalse(anyContaining("Couldn’t check").exists, "A permission row couldn’t be checked")
@@ -163,7 +164,7 @@ final class DemoSmokeUITests: DeployerUITestCase {
 
         tap(app.sheets.buttons["Continue"], timeout: 10)
         tap(app.sheets.buttons["Run Preflight"], timeout: 10)
-        XCTAssertTrue(any("Signed in to the Jamf Platform API.").waitForExistence(timeout: 30), "The wizard’s preflight didn’t sign in")
+        XCTAssertTrue(anyContaining("Signed in to the Jamf Platform API.").waitForExistence(timeout: 30), "The wizard’s preflight didn’t sign in")
         tap(app.sheets.buttons["Add Tenant"], timeout: 30)
         XCTAssertTrue(app.sheets.firstMatch.waitForNonExistence(timeout: 10), "The wizard didn’t close")
         let row = app.outlines.staticTexts[name]
@@ -241,7 +242,7 @@ final class DemoSmokeUITests: DeployerUITestCase {
         scrollIntoView(catalogBlock)
         XCTAssertEqual(catalogBlock.value as? Int, 1, "App Catalog isn’t selected on Contoso")
         catalogBlock.click()
-        XCTAssertTrue(anyContaining("Remove “App Catalog” from the Baseline?").waitForExistence(timeout: 10),
+        XCTAssertTrue(anyContaining("Remove “App Catalog” from the baseline?").waitForExistence(timeout: 10),
                       "Deselecting a deployed block didn’t ask")
         XCTAssertTrue(dialogButton("Stop Managing").exists, "No Stop Managing choice")
         XCTAssertTrue(dialogButton("Remove from Tenant").exists, "No Remove from Tenant choice")
@@ -444,7 +445,7 @@ final class DemoSmokeUITests: DeployerUITestCase {
         XCTAssertTrue(anyContaining("Step 1 of 8").exists || anyContaining("1 / 8").exists, "The tour doesn’t say which step")
         tap(mainWindow.buttons["Next"])
         XCTAssertTrue(anyContaining("The dashboard lists every connected tenant").waitForExistence(timeout: 10),
-                      "Next didn’t move to the Fleet step")
+                      "Next didn’t move to the Dashboard step")
         tap(mainWindow.buttons["Back"])
         XCTAssertTrue(welcome.waitForExistence(timeout: 10), "Back didn’t return to the first step")
         tap(mainWindow.buttons["Skip Tour"])
@@ -455,7 +456,7 @@ final class DemoSmokeUITests: DeployerUITestCase {
     /// Tenant › Preview Changes… (⌘P) opens the preview for the selected tenant.
     func test21ViewAndTenantMenus() {
         XCTAssertTrue(app.outlines.staticTexts[contoso].waitForExistence(timeout: 20))
-        for (item, title) in [("Building Blocks", "Building Blocks"), ("History", "History"), ("Dashboard", "Fleet")] {
+        for (item, title) in [("Building Blocks", "Building Blocks"), ("History", "History"), ("Dashboard", "Dashboard")] {
             tap(app.menuBars.menuBarItems["View"])
             tap(app.menuBars.menuItems[item], timeout: 10)
             XCTAssertTrue(waitTitle(title), "View › \(item) didn’t open it (title: \(mainWindow.title))")

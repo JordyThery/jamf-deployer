@@ -16,7 +16,7 @@ enum JamfDeployerTour {
             text: "Set up new Jamf tenants to a solid baseline in minutes, keep every tenant healthy over time, and keep a record of every change. This short tour shows you around."
         ),
         TourStep(
-            title: "Fleet",
+            title: "Dashboard",
             text: "The dashboard lists every connected tenant: deployment status, Jamf Pro version and expiring Apple tokens, all in one table.",
             anchorID: .fleet
         ),

@@ -139,6 +139,14 @@ struct MyApp: App {
                         .keyboardShortcut("2")
                     Button("History") { appState.selection = .history }
                         .keyboardShortcut("3")
+                    // the Dashboard toolbar's Needs Attention filter
+                    Toggle("Show Only Tenants That Need Attention", isOn: Binding(
+                        get: { appState.showsOnlyNeedsAttention },
+                        set: {
+                            appState.showsOnlyNeedsAttention = $0
+                            appState.selection = .fleet
+                        }
+                    ))
                     Divider()
                     // the selected tenant's sections
                     Button("Overview") { appState.request(.showOverview) }

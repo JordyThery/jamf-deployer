@@ -163,10 +163,10 @@ final class LiveFullUITests: LiveDeployerUITestCase {
 
         // Exports: a snapshot only (capture and clone need the Platform API).
         openTenant(tenant, tab: "Export")
-        XCTAssertTrue(app.radioButtons["Full snapshot"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.radioButtons["Full Snapshot"].waitForExistence(timeout: 30))
         record(step(role, "Export tab offers no building block or clone"),
-               !app.radioButtons["Building block"].exists && !app.radioButtons["Clone to tenant"].exists)
-        export(kind: "Full snapshot", resourceType: "categories", from: tenant)
+               !app.radioButtons["Building Block"].exists && !app.radioButtons["Clone to Tenant"].exists)
+        export(kind: "Full Snapshot", resourceType: "categories", from: tenant)
         tap(app.buttons["Save Snapshot…"], timeout: 900)
         saveInTestFolder()
         record(step(role, "Save Snapshot…"), waitForFile(in: testFolder) { $0.hasPrefix("Snapshot-") && $0.hasSuffix(".zip") })
@@ -222,18 +222,18 @@ final class LiveFullUITests: LiveDeployerUITestCase {
         record(name("History: Roll Back"), anyContaining("Baseline Restored").waitForExistence(timeout: 15) || any("Baseline Restored").exists)
         tap(dialogButton("OK"), timeout: 10)
 
-        export(kind: "As-built documentation", resourceType: "category", from: source)
+        export(kind: "As-Built Documentation", resourceType: "category", from: source)
         tap(app.buttons["Save As-Built Documentation…"], timeout: 900)
         saveInTestFolder()
         record(name("Save As-Built Documentation…"), waitForFile(in: testFolder) { $0.hasPrefix("AsBuilt-") && $0.hasSuffix(".md") })
 
-        export(kind: "Full snapshot", resourceType: "category", from: source)
+        export(kind: "Full Snapshot", resourceType: "category", from: source)
         tap(app.buttons["Save Snapshot…"], timeout: 900)
         saveInTestFolder()
         record(name("Save Snapshot…"), waitForFile(in: testFolder) { $0.hasPrefix("Snapshot-") && $0.hasSuffix(".zip") })
 
         // Clone to tenant: the block's four categories, staged and previewed.
-        export(kind: "Clone to tenant", resourceType: "category", from: source)
+        export(kind: "Clone to Tenant", resourceType: "category", from: source)
         XCTAssertTrue(anyContaining("selected)").waitForExistence(timeout: 900), "The export did not finish")
         tap(app.buttons.matching(NSPredicate(format: "identifier == 'None'")).element(boundBy: 1), timeout: 10)
         for object in exportedObjects(beginningWith: objectPrefix) { object.click() }
@@ -251,7 +251,7 @@ final class LiveFullUITests: LiveDeployerUITestCase {
         if clone.waitForExistence(timeout: 10), (clone.value as? Int) == 1 { clone.click() }
 
         // A captured block deployed on the other tenant, then removed.
-        export(kind: "Building block", resourceType: "category", from: source)
+        export(kind: "Building Block", resourceType: "category", from: source)
         XCTAssertTrue(anyContaining("selected)").waitForExistence(timeout: 900), "The export did not finish")
         tap(app.buttons.matching(NSPredicate(format: "identifier == 'None'")).element(boundBy: 1), timeout: 10)
         for object in exportedObjects(beginningWith: objectPrefix) { object.click() }
