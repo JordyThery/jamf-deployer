@@ -21,6 +21,11 @@ nonisolated struct PreviewSession: Sendable {
     /// as they were when the preview ran.
     var workspaceURL: URL?
     var generatedFiles: [GeneratedFile] = []
+    /// The baseline the plan was made from. Deploy refuses when the record
+    /// changed since (a teammate's edit synced in), because its bookkeeping
+    /// would otherwise clear changes the approved plan never included.
+    var previewedSelections: [BlockSelection]?
+    var previewedRemovals: [BlockRemoval]?
 
     struct GeneratedFile: Sendable, Hashable {
         var name: String
@@ -1942,7 +1947,9 @@ final class TenantDeployService {
             engineCommands: [initArguments, planArguments].map(Self.commandLine),
             deployCommand: Self.commandLine(Self.applyArguments(for: tenant, planFile: "plan.bin")),
             workspaceURL: generatedURL(for: tenant),
-            generatedFiles: PreviewSession.generatedFiles(in: generatedURL(for: tenant))
+            generatedFiles: PreviewSession.generatedFiles(in: generatedURL(for: tenant)),
+            previewedSelections: tenant.blockSelections,
+            previewedRemovals: tenant.pendingRemovals
         )
     }
 
@@ -1980,6 +1987,14 @@ final class TenantDeployService {
         var historyEntryID: String
     }
 
+    /// Whether the record's blocks or pending removals differ from the ones
+    /// the session's plan was made from.
+    nonisolated static func baselineChanged(since session: PreviewSession, current: Tenant) -> Bool {
+        if let selections = session.previewedSelections, selections != current.blockSelections { return true }
+        if let removals = session.previewedRemovals, removals != current.pendingRemovals { return true }
+        return false
+    }
+
     func deploy(tenant: Tenant, session: PreviewSession) async throws -> DeployOutcome {
         // the engine talks to Jamf itself, so demo mode stops at the plan
         guard !isDemo else { throw DeployError.notInDemoMode }
@@ -2011,6 +2026,9 @@ final class TenantDeployService {
             } catch {
                 throw DeployError.teamSyncFailed(Self.describe(error))
             }
+        }
+        if Self.baselineChanged(since: session, current: tenantStore.tenant(id: tenant.id) ?? tenant) {
+            throw DeployError.baselineChanged
         }
 
         // The approved plan, read once: the ordered retry, the recovery of
@@ -2740,6 +2758,7 @@ final class TenantDeployService {
     nonisolated enum DeployError: LocalizedError {
         case missingCredentials(usesPassword: Bool)
         case planExpired
+        case baselineChanged
         case blockMissingFromCatalog(String)
         case noSnapshot
         case missingProtectConnection
@@ -2768,6 +2787,8 @@ final class TenantDeployService {
                 JamfAPIError.missingSecret(usesPassword: usesPassword)
             case .planExpired:
                 "This preview is no longer valid. Run Preview Changes again before deploying."
+            case .baselineChanged:
+                "The tenant’s baseline changed since this preview, for example by a teammate. Run Preview Changes again before deploying."
             case .blockMissingFromCatalog(let id):
                 "The building block “\(id)” is selected on this tenant, but it isn’t in any catalog this Mac follows. Add the catalog it comes from (Building Blocks library), or remove it from the baseline."
             case .noSnapshot:

@@ -7,6 +7,7 @@
 - Creating a team space or exporting to a repository no longer fails when the Git server prints a warning, for example a redirected address or a sign-in banner.
 - When a tenant’s recovery passphrase is entered on another Mac, Update Client Secret checks that it opens the tenant’s deployment state before saving it. A mistyped passphrase is no longer kept.
 - Cancel in the first seconds of a preview or check now stops it straight away, instead of leaving the tenant busy until the plan finishes.
+- In a team space, Deploy asks for a new preview when the tenant’s blocks or pending removals changed after the preview, for example by a teammate, instead of applying the older plan and clearing their change.
 
 ## 1.3.4 — 2026-12-03
 
