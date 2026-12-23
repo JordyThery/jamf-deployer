@@ -170,9 +170,15 @@ public nonisolated enum BlockCapture {
         case nothingToCapture(reasons: [String] = [])
         case invalidBlockID
         case blockExists(String)
+        /// Per-tenant scope collapsed groups of more than one kind (Jamf Pro
+        /// computer or mobile groups and Platform groups): a block chooses
+        /// one scope per tenant.
+        case mixedScopes
 
         public var errorDescription: String? {
             switch self {
+            case .mixedScopes:
+                "This export scopes objects to Jamf Pro groups and to Platform device groups, and a block chooses one scope per tenant. Capture them as separate blocks, or turn off “Choose scope and category per tenant” to keep the captured scope."
             case .nothingToCapture(let reasons) where !reasons.isEmpty:
                 "Nothing in this export can be captured. " + reasons.joined(separator: " ")
             case .nothingToCapture:
@@ -711,6 +717,12 @@ public nonisolated enum BlockCapture {
             if depKey == "device_group", block.range(of: #"\n\s*device_type\s*=\s*"mobile""#, options: .regularExpression) != nil {
                 mobileGroupNames.insert(objectName)
             }
+        }
+
+        // A block's scope is one variable the generator fills per tenant;
+        // two kinds would leave one without a value and stop every Preview.
+        if [usesJamfProScope, usesJamfProMobileScope, usesPlatformScope].filter({ $0 }).count > 1 {
+            throw CaptureError.mixedScopes
         }
 
         // 2. variables.tf for the block.

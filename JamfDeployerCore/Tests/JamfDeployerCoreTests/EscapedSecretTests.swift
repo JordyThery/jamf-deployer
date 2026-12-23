@@ -74,3 +74,32 @@ struct EscapedSecretTests {
         #expect(text.contains("password = var.secret_"))
     }
 }
+
+/// A per-tenant capture chooses one scope; one with a Jamf Pro group scope
+/// and a Platform group scope stops with a sentence instead of writing a
+/// block whose every Preview fails on a missing value.
+@Suite("Capture: one scope kind per block")
+struct MixedScopeCaptureTests {
+    @Test func jamfProAndPlatformScopesStopTheCapture() throws {
+        let destination = FileManager.default.temporaryDirectory.appending(path: "capture-mixed-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: destination) }
+        let source = FileManager.default.temporaryDirectory.appending(path: "capture-mixed-src-\(UUID().uuidString)")
+        try FileManager.default.copyItem(at: BlockCaptureTests().exportFixtureURL(), to: source)
+        defer { try? FileManager.default.removeItem(at: source) }
+        try Data("""
+        resource "jamfplatform_blueprints_blueprint" "zz_mixed" {
+          name          = "ZZ Mixed"
+          device_groups = ["11111111-2222-3333-4444-555555555555"]
+        }
+
+        """.utf8).write(to: source.appending(path: "blueprint.tf"))
+
+        #expect(throws: BlockCapture.CaptureError.self) {
+            try BlockCapture.capture(BlockCapture.Request(
+                blockID: "captured-mixed", name: "Captured Mixed", summary: "Two scope kinds.",
+                namePrefix: "JD - ", sourceDirectory: source, catalogRootDirectory: destination,
+                rebind: .perTenant))
+        }
+        #expect(!FileManager.default.fileExists(atPath: destination.appending(path: "blocks/captured-mixed").path))
+    }
+}
