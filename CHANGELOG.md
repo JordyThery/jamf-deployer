@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Quitting while a deploy, a state move or a tenant removal runs now asks first and waits until it has finished, so no object is left in Jamf without a record and no tenant stays locked. Quitting during a preview or a check asks before stopping it.
+- Joining a team space that stops part way no longer leaves a tenant’s state behind: joining again moves it. Joining, leaving and creating a team space wait until a running preview, check, deploy or state move has finished.
 
 ## 1.3.4 — 2026-12-03
 

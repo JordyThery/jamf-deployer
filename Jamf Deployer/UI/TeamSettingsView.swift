@@ -86,8 +86,15 @@ struct TeamSettingsView: View {
         HStack {
             Button("Sync Now", systemImage: "arrow.triangle.2.circlepath") { sync() }
             Button("Leave Team Mode…", role: .destructive) { isConfirmingLeave = true }
+                // it rewrites the store under a running engine
+                .disabled(deployService.isEngineWorkRunning)
         }
         .disabled(isWorking)
+        if deployService.isEngineWorkRunning {
+            Text(Self.engineWorkNote)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
 
         switch teamPassphrase {
         case .stored:
@@ -160,7 +167,7 @@ struct TeamSettingsView: View {
                     Button("Cancel") { isCreating = false }
                     Button("Create Team Space") { createTeamSpace() }
                         .buttonStyle(.borderedProminent)
-                        .disabled(!hasSavedPassphrase || isWorking)
+                        .disabled(!hasSavedPassphrase || isWorking || deployService.isEngineWorkRunning)
                 }
             }
         } else {
@@ -176,7 +183,14 @@ struct TeamSettingsView: View {
                     .help("Clones an existing team space with its team passphrase; this Mac’s current tenants are imported into it")
                     .disabled(passphraseField.isEmpty)
             }
-            .disabled(remoteURLField.isEmpty || isWorking || !GitStoreService.isGitAvailable)
+            // both swap or rewrite the store: never under a running engine
+            .disabled(remoteURLField.isEmpty || isWorking || !GitStoreService.isGitAvailable
+                      || deployService.isEngineWorkRunning)
+            if deployService.isEngineWorkRunning {
+                Text(Self.engineWorkNote)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             if !GitStoreService.isGitAvailable {
                 Text("Team spaces need Git. Install the Xcode Command Line Tools (xcode-select --install), then reopen Settings.")
                     .font(.caption)
@@ -198,6 +212,8 @@ struct TeamSettingsView: View {
             }
         }
     }
+
+    static let engineWorkNote = "Available when the preview, check, deploy or state move that’s running has finished."
 
     // MARK: Actions
 
@@ -329,10 +345,15 @@ struct TeamSettingsView: View {
                     catalogSources.reload()
                     try await deployService.gitStore.ensureRepo()
                     guard TeamPassphrase.item.save(passphrase) else { throw TeamError.keychain }
-                    await deployService.syncTeamState()
+                    // Nothing is committed or pushed until the passphrase is
+                    // verified and the state moved: a join that fails before
+                    // then leaves the team space as it was.
+                    try await deployService.refreshTeamMode()
                     try await deployService.gitStore.ensureStateBranch()
                     guard try await deployService.checkTeamPassphrase() else { throw TeamError.wrongPassphrase }
-                    let importedTenants = tenantStore.tenants.filter { imported.contains($0.id) }
+                    // a tenant whose state the team already has keeps the team's
+                    let teamHasState = try await deployService.gitStore.teamStateContents().tenantIDs
+                    let importedTenants = tenantStore.tenants.filter { imported.contains($0.id) && !teamHasState.contains($0.id) }
                     try await deployService.moveStateToTeam(tenants: importedTenants)
                     if !imported.isEmpty {
                         _ = try await deployService.commitStore(
@@ -455,6 +476,10 @@ struct TeamSettingsView: View {
 
     /// Clone to a fresh folder, swap stores, import local tenants. Returns
     /// the imported tenants' IDs.
+    nonisolated static func fileSize(_ url: URL) -> Int {
+        (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+    }
+
     nonisolated static func join(remote: String, store: URL, tools: ToolDoorway) throws -> Set<UUID> {
         guard !RepositoryPublisher.hasCredentials(remote) else { throw GitStoreService.GitError.remoteHasCredentials }
         let fileManager = FileManager.default
@@ -489,7 +514,20 @@ struct TeamSettingsView: View {
         for folder in (try? fileManager.contentsOfDirectory(at: localTenants, includingPropertiesForKeys: nil)) ?? [] {
             guard let id = UUID(uuidString: folder.lastPathComponent) else { continue }
             let destination = freshTenants.appending(path: folder.lastPathComponent)
-            guard !fileManager.fileExists(atPath: destination.path) else { continue }
+            guard !fileManager.fileExists(atPath: destination.path) else {
+                // The team already has the record, but not this Mac's state
+                // (state is never committed): an earlier join may have published
+                // the record and failed before the state moved. The state comes
+                // along, and moves when the state branch has none for it.
+                let state = folder.appending(path: "state/terraform.tfstate")
+                let target = destination.appending(path: "state/terraform.tfstate")
+                if Self.fileSize(state) > 0, !fileManager.fileExists(atPath: target.path) {
+                    try fileManager.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try fileManager.copyItem(at: state, to: target)
+                    imported.insert(id)
+                }
+                continue
+            }
             try fileManager.copyItem(at: folder, to: destination)
             imported.insert(id)
         }

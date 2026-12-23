@@ -318,6 +318,17 @@ final class TenantDeployService {
         }
     }
 
+    /// Reads whether the store is in Team Mode, its remote and the locks,
+    /// without committing, pulling or pushing anything: for Join Team Space,
+    /// which publishes only once the state has moved.
+    func refreshTeamMode() async throws {
+        guard !isDemo else { throw DeployError.notInDemoMode }
+        try await gitStore.ensureRepo()
+        isTeamMode = await gitStore.isTeamMode()
+        teamRemoteURL = try? await gitStore.remoteURL
+        locks = isTeamMode ? await gitStore.stateLocks() : [:]
+    }
+
     /// In Team Mode, syncs and stops when that failed: engine work never
     /// runs on a baseline that may be behind the team's.
     private func syncBeforeEngineWork() async throws {
