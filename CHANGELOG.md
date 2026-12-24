@@ -2,17 +2,16 @@
 
 ## 1.4.0 — 2026-12-24
 
-- Quitting while a deploy, a state move, a tenant removal or a move to a tenant’s own repository runs now asks first and waits until it has finished, so no object is left in Jamf without a record and no tenant stays locked. Quitting during a preview or a check asks before stopping it.
-- Team spaces: Deploy asks for a new preview when a teammate changed the tenant’s blocks or pending removals after your preview, instead of applying the older plan. A join that stops part way no longer leaves a tenant’s state behind, and joining, leaving and creating a team space wait until running work has finished. When a teammate removes a tenant, the next sync removes its secrets from this Mac’s Keychain.
-- Adopt keeps a secret with a backslash, a quote, a tab, `${` or several lines exactly as it is in Jamf, so the next deploy no longer writes escaped text.
-- A recovery passphrase entered on another Mac is checked against the tenant’s deployment state before it is saved.
-- **OpenTofu 1.13.12 is built in** (was 1.13.10), with security fixes. Exported repositories check the state backend they download against a checksum, use Terraform 1.16.6 by default, and a queued Plan no longer cancels a waiting Apply, Restore or Destroy.
-- The check before every store commit finds more passwords: in command-line flags, in addresses, in `<password>` elements, in API key headers and in script variables declared with `local`, `readonly`, `declare` or `typeset`.
-- A refused sign-in says plainly that the credentials aren’t accepted. Settings › Connections refuses a server address with a username or password in it, and the activity log no longer shows that part.
-- Problems are shown where they happen, with Try Again where it helps: changes that couldn’t be saved, building blocks or object types that couldn’t be loaded, Day 0 steps the API role can’t read, and failed Delete, Duplicate, Mark as Reviewed or Keychain saves. Delete Block moves the block to the Trash.
-- Smaller fixes: Cancel stops a preview or check straight away; creating a team space or exporting no longer fails on a Git server warning; a number setting such as `.5` gets the “needs a number” message; Export as Terraform and `new-tenant.sh` refuse folder names ending in `-plan`; Capture explains why it stops when an export scopes to both Jamf Pro groups and Platform device groups.
-- Interface: Edit › Undo and Redo for baseline changes; the dashboard window is titled “Dashboard”; click a column heading to sort the dashboard or History; View › Show Only Tenants That Need Attention; a message when nothing matches; more dialogs can be resized; consistent title-style capitalization.
-- VoiceOver: results and errors are announced, section titles are headings, each preflight and Day 0 row reads as one item, and row buttons say what they act on.
+- Quitting during a deploy or another change now waits until it has finished, so nothing is left in Jamf without a record and no tenant stays locked.
+- Joining a team space that stops part way can be repeated without leaving a tenant’s state behind.
+- In a team space, Deploy asks for a new preview when a teammate changed the tenant after yours. When a teammate removes a tenant, its sign-in secrets are also removed from your Mac.
+- Adopt keeps secrets with special characters or several lines exactly as they are in Jamf.
+- A recovery passphrase is checked before it is saved.
+- OpenTofu 1.13.12 is built in, with security fixes.
+- Exported repositories check the state backend they download, and a queued Plan no longer cancels a waiting Apply, Restore or Destroy. This applies to new exports.
+- The check for passwords before every store commit finds more of them.
+- Undo and Redo work for baseline changes, and the dashboard and History can be sorted by column.
+- Problems are shown where they happen, with the reason and Try Again where it helps. VoiceOver support is better.
 
 ## 1.3.4 — 2026-12-03
 
