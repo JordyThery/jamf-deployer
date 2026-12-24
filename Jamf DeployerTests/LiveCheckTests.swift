@@ -130,9 +130,32 @@ struct LiveTenant: Sendable {
     ]
 
     func delete(resource: String, id: String) async throws {
+        if let platform = Self.platformSweepKinds.first(where: { LiveTenant.normalized($0.resource) == LiveTenant.normalized(resource) }) {
+            _ = try await api.send(HTTPRequest(method: "DELETE", path: "\(platform.path)/\(id)"))
+            return
+        }
         let classic = Self.sweepKinds.first { $0.resource == resource }?.classic ?? false
         let path = classic ? "proclassic/\(resource)/id/\(id)" : "pro/v1/\(resource)/\(id)"
         _ = try await api.send(HTTPRequest(method: "DELETE", path: path))
+    }
+
+    /// Jamf Platform API kinds the live checks make (1.5.0's Blueprint
+    /// checks), Blueprints before the device groups they're scoped to.
+    static let platformSweepKinds: [(resource: String, path: String)] = [
+        ("blueprints", "blueprints/v1/blueprints"),
+        ("device-groups", "device-groups/v1/device-groups"),
+    ]
+
+    /// The ledger's form of a kind: lowercase letters and digits.
+    static func normalized(_ resource: String) -> String {
+        resource.lowercased().filter { $0.isLetter || $0.isNumber }
+    }
+
+    /// The order the cleanup deletes in: whatever uses a kind before it.
+    static func deleteRank(_ resource: String) -> Int {
+        let order = ["blueprints", "policies", "osxconfigurationprofiles", "macapplications", "devicegroups",
+                     "computergroups", "scripts", "categories"]
+        return order.firstIndex(of: LiveTenant.normalized(resource)) ?? order.count
     }
 }
 
@@ -523,13 +546,31 @@ struct LiveCleanupTests {
         let targets = try LiveTenant.all(run)
         for target in targets {
             let ledgerTarget = try run.target(role: target.role, service: target.service)
+            // Platform Blueprints and device groups first: a device group's
+            // Classic twin is then already in the ledger (as an alias).
+            var platformGroupNames: Set<String> = []
+            if target.service == .jamfPlatform {
+                for kind in LiveTenant.platformSweepKinds {
+                    for object in try await target.platformList(kind.path) where run.isSweepable(object.name) {
+                        try run.adoptForSweep(role: target.role, service: target.service, resource: kind.resource, id: object.id, name: object.name)
+                        if kind.resource == "device-groups" { platformGroupNames.insert(object.name) }
+                    }
+                }
+            }
             for kind in LiveTenant.sweepKinds {
                 let objects = kind.classic ? try await target.classicList(kind.resource) : try await target.list(kind.resource)
                 for object in objects where run.isSweepable(object.name) {
+                    // the Classic twin of a Platform device group goes with it
+                    if kind.resource == "computergroups", platformGroupNames.contains(object.name) { continue }
                     try run.adoptForSweep(role: target.role, service: target.service, resource: kind.resource, id: object.id, name: object.name)
                 }
             }
-            for item in run.ledger.outstanding where item.target == ledgerTarget {
+            let outstanding = run.ledger.outstanding.filter { $0.target == ledgerTarget }
+                .enumerated().sorted { first, second in
+                    let a = LiveTenant.deleteRank(first.element.resource), b = LiveTenant.deleteRank(second.element.resource)
+                    return a == b ? first.offset < second.offset : a < b
+                }.map(\.element)
+            for item in outstanding {
                 let resource = LiveTenant.sweepKinds.first { Ledger.Item(target: "", resource: $0.resource, id: "", name: "").resource == item.resource }?.resource ?? item.resource
                 do {
                     try await target.delete(resource: resource, id: item.id)

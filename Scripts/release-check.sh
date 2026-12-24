@@ -58,6 +58,16 @@ if [[ "${JD_LIVE_FULL:-}" == 1 ]]; then
         "Jamf DeployerUITests/LiveFullUITests/testMacAppStoreApps"
     )
 fi
+# JD_LIVE_150=1: the 1.5.0 checks on jamf-test-b (LiveRelease150Tests.swift),
+# one at a time with --only; never part of a full release check.
+if [[ "${JD_LIVE_150:-}" == 1 ]]; then
+    LIVE_TESTS+=(
+        "Jamf DeployerTests/LiveRelease150Tests/stateFrom140OpensIn150()"
+        "Jamf DeployerTests/LiveRelease150Tests/settingsOnlyExport()"
+        "Jamf DeployerTests/LiveRelease150Tests/checkInAndInventory()"
+        "Jamf DeployerTests/LiveRelease150Tests/blueprintsCaptureAndHiddenPassword()"
+    )
+fi
 CLEANUP_TEST="Jamf DeployerTests/LiveCleanupTests"
 ROLES=(jamf-test-a jamf-test-b jamfpro-production)
 # whatever the allow-list grants, production is only ever read
