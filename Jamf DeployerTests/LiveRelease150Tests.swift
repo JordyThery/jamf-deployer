@@ -129,6 +129,8 @@ struct LiveRelease150Tests {
         let planned = try await service.preview(tenant: workspace.current(tenant))
         try LiveDeployTests.requireOnlyTestObjects(planned, run: run)
         #expect(planned.summary.counts[.create] == 2)
+        // Like the preview sheet closing without deploying: 1.4.0's engine deploys.
+        service.abandonPreview(tenant: tenant)
 
         // The same workspace for 1.4.0's engine: its plugin version, its mirror.
         let generated = workspace.tenantStore.workspaceURL(for: tenant).appending(path: "generated")
@@ -203,6 +205,7 @@ struct LiveRelease150Tests {
         #expect(changed.isEmpty, "\(changed.map(\.address))")
         run.record(step: step("1.5.0: Preview of 1.4.0's state shows no changes"), passed: changed.isEmpty,
                    note: changed.isEmpty ? nil : changed.map { "\($0.kind) \($0.address)" }.joined(separator: ", "))
+        service.abandonPreview(tenant: tenant)
 
         // 1.5.0 removes both.
         try FileManager.default.removeItem(at: override)
@@ -273,7 +276,7 @@ struct LiveRelease150Tests {
 
         func settings() async throws -> [String: Data] {
             var saved: [String: Data] = [:]
-            for path in ["pro/v3/check-in", "pro/v1/computer-inventory-collection-settings"] {
+            for path in ["pro/v3/check-in", "pro/v2/computer-inventory-collection-settings"] {
                 let response = try await target.api.send(HTTPRequest(path: path, accept: "application/json"))
                 let object = try JSONSerialization.jsonObject(with: response.data)
                 saved[path] = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
@@ -306,6 +309,7 @@ struct LiveRelease150Tests {
         do { try LiveDeployTests.requireOnlyTestObjects(preview, run: run) } catch { refused = true }
         #expect(refused, "The guard let a plan with tenant-wide settings through")
         run.record(step: step("deploy skipped: the live-check guard refuses tenant-wide settings"), passed: refused)
+        workspace.service.abandonPreview(tenant: tenant)
 
         let after = try await settings()
         #expect(after == before, "The settings changed")
@@ -414,6 +418,24 @@ struct LiveRelease150Tests {
         try #require(export.exitCode == 0, "\(export.logLines.suffix(10))")
         let exported = try ExportedObjectInventory.scan(directory: export.outputURL)
         func address(_ name: String) -> String? { exported.first { $0.displayName == name }?.address }
+
+        // What the export holds for the Wi-Fi password, as yes/no answers and
+        // the shape of the line (values replaced), never the value itself.
+        var shape: [String] = []
+        let files = (FileManager.default.enumerator(at: export.outputURL, includingPropertiesForKeys: nil)?.allObjects as? [URL]) ?? []
+        do {
+            for file in files where file.pathExtension == "tf" {
+                guard let text = try? String(contentsOf: file, encoding: .utf8), text.contains(wifiName) else { continue }
+                shape.append("original value present: \(text.contains("JTKTEST-original-1"))")
+                shape.append("asterisks present: \(text.contains("****"))")
+                for line in text.split(separator: "\n") where line.localizedCaseInsensitiveContains("password") {
+                    shape.append(line.replacing(/"(?:[^"\\]|\\.)*"/) { _ in "\"…\"" }
+                        .trimmingCharacters(in: .whitespaces).prefix(160).description)
+                }
+            }
+        }
+        shape.append("secret findings in the export: \(export.secretFindings.count)")
+        run.record(step: step("what the export holds for the Wi-Fi password"), passed: true, note: shape.joined(separator: "; "))
         let catalogRoot = workspace.root.appending(path: "captured", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: catalogRoot, withIntermediateDirectories: true)
         try Data(#"{"id":"jtktest-captured","name":"JTKTEST captured","schemaVersion":1}"#.utf8)
@@ -443,6 +465,16 @@ struct LiveRelease150Tests {
         }
 
         let captured = try capture("jtktest-wifi", keeping: [wifiName, groupName])
+        do {
+            let folder = catalogRoot.appending(path: "blocks/jtktest-wifi", directoryHint: .isDirectory)
+            var lines = ["kept addresses: \([wifiName, groupName].map { address($0) ?? "none" })"]
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path))?.sorted() ?? [] where name.hasSuffix(".tf") {
+                let text = (try? String(contentsOf: folder.appending(path: name), encoding: .utf8)) ?? ""
+                let headers = text.matches(of: /resource\s+"[a-z0-9_]+"\s+"[A-Za-z0-9_-]+"/).map { String($0.output) }
+                lines.append("\(name): \(headers); asterisks: \(text.contains("****")); Password lines: \(text.split(separator: "\n").filter { $0.contains("Password") }.map { $0.replacing(/"(?:[^"\\]|\\.)*"/) { _ in "\"…\"" }.trimmingCharacters(in: .whitespaces) })")
+            }
+            run.record(step: step("what the captured Wi-Fi block holds"), passed: true, note: lines.joined(separator: "; "))
+        }
         let secret = captured.secretSettings.first { $0.rule == "Hidden by Jamf" }
         #expect(secret != nil, "\(captured.secretSettings) \(captured.warnings)")
         run.record(step: step("capture turns the hidden Wi-Fi password into a secret setting"), passed: secret != nil,
@@ -460,6 +492,7 @@ struct LiveRelease150Tests {
             do {
                 _ = try await service.preview(tenant: workspace.current(copy))
                 Issue.record("Preview didn't stop without the password")
+                service.abandonPreview(tenant: copy)
                 run.record(step: step("Preview stops and asks for the password"), passed: false)
             } catch let error as TenantDeployService.DeployError {
                 let asks: Bool

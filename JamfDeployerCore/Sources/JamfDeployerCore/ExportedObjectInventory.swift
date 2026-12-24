@@ -476,9 +476,15 @@ public nonisolated enum ExportedObjectInventory {
         return (blocks, error)
     }
 
+    /// The object's own name: an attribute of the resource itself first (a
+    /// Blueprint's steps have names of their own, and come before its `name`
+    /// in an export), then a nested one (a profile's `general.name`).
     static func displayName(in block: String) -> String? {
-        for key in ["display_name", "name", "title"] {
-            for line in block.split(separator: "\n") {
+        let topLevel = topLevelLines(in: block)
+        let all = block.split(separator: "\n")
+        for (key, lines) in [("display_name", topLevel), ("name", topLevel), ("title", topLevel),
+                             ("display_name", all), ("name", all), ("title", all)] {
+            for line in lines {
                 let trimmed = line.trimmingCharacters(in: .whitespaces)
                 guard trimmed.hasPrefix(key) else { continue }
                 let rest = trimmed.dropFirst(key.count)
@@ -489,5 +495,39 @@ public nonisolated enum ExportedObjectInventory {
             }
         }
         return nil
+    }
+
+    /// The lines of a resource block that sit directly inside it, outside
+    /// any nested `{ }`, `[ ]` or `( )` (brackets inside strings and
+    /// heredocs, such as a script's contents, don't count).
+    static func topLevelLines(in block: String) -> [Substring] {
+        var depth = 0
+        var result: [Substring] = []
+        var heredocEnd: String?
+        for line in block.split(separator: "\n", omittingEmptySubsequences: false) {
+            if let end = heredocEnd {
+                if line.trimmingCharacters(in: .whitespaces) == end { heredocEnd = nil }
+                continue
+            }
+            if depth == 1 { result.append(line) }
+            if let opener = line.firstMatch(of: /<<-?([A-Za-z_][A-Za-z0-9_]*)\s*$/) {
+                heredocEnd = String(opener.1)
+            }
+            var inString = false
+            var escaped = false
+            for character in line {
+                if inString {
+                    if escaped { escaped = false } else if character == "\\" { escaped = true } else if character == "\"" { inString = false }
+                    continue
+                }
+                switch character {
+                case "\"": inString = true
+                case "{", "[", "(": depth += 1
+                case "}", "]", ")": depth -= 1
+                default: break
+                }
+            }
+        }
+        return result
     }
 }

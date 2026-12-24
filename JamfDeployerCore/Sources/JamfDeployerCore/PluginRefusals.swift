@@ -222,7 +222,15 @@ public nonisolated enum PluginRefusals {
         block.firstMatch(of: /^resource\s+"([a-z0-9_]+)"\s+"([A-Za-z0-9_-]+)"/).map { "\($0.1).\($0.2)" }
     }
 
+    /// The object's own `name` first (a Blueprint's steps have names too,
+    /// and come first in an export), then a nested one (a profile's
+    /// `general.name`).
     static func objectName(in block: String) -> String {
-        block.firstMatch(of: /\n\s+name\s*=\s*"((?:[^"\\]|\\.)*)"/).map { HCLStringValue.quoted(String($0.1)) } ?? "unnamed"
+        for line in ExportedObjectInventory.topLevelLines(in: block) {
+            if let match = line.firstMatch(of: /^\s*name\s*=\s*"((?:[^"\\]|\\.)*)"/) {
+                return HCLStringValue.quoted(String(match.1))
+            }
+        }
+        return block.firstMatch(of: /\n\s+name\s*=\s*"((?:[^"\\]|\\.)*)"/).map { HCLStringValue.quoted(String($0.1)) } ?? "unnamed"
     }
 }

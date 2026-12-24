@@ -12,6 +12,7 @@
 - Clearer messages when a name holds an emoji, a Blueprint holds a hidden value, or a Mac App Store app assigns licenses without an Apps and Books location.
 - Add a Custom Object no longer offers Automated Device Enrollment instances and Apps and Books locations, which need a token from Apple.
 - Undo reverses only the change you made and keeps later edits; Redo brings a block back with the settings it had.
+- Capture lists a Blueprint under its own name, not the name of its first step, and its notes and secret settings name it correctly.
 - Separate Blocks captures only the objects you selected, and the notes about what was left out also appear after a clone and after Separate Blocks.
 - Day 0 Setup checks every token and shows an expired one as needing attention, with a link to renew it on its existing instance or location in Jamf Pro. It also says so when the public key can’t be saved.
 - In the baseline editor, groups and categories load separately, so a problem with one doesn’t hide the other.

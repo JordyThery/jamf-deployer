@@ -227,6 +227,52 @@ struct MaskedBlueprintValueTests {
         #expect(result.warnings.isEmpty)
     }
 
+    /// As the export writes it: attributes in alphabetical order, so the
+    /// steps (with names of their own) come before the Blueprint's name.
+    @Test("The Blueprint's own name is read, not its first step's")
+    func ownNameAfterSteps() throws {
+        let block = """
+            resource "jamfplatform_blueprints_blueprint" "wifi" {
+              component_blocks = [{
+                name = "Wi-Fi"
+                legacy_payloads = [{
+                  payload_type = "com.apple.wifi.managed"
+                  settings = jsonencode({
+                    Password = "**********"
+                    SSID_STR = "Office"
+                  })
+                }]
+              }]
+              deployed    = false
+              description = "Name: {braces} [in] a string"
+              name        = "Office Wi-Fi"
+            }
+            """
+        #expect(PluginRefusals.objectName(in: block) == "Office Wi-Fi")
+        #expect(ExportedObjectInventory.displayName(in: block) == "Office Wi-Fi")
+        let masked = BlockCapture.planMaskedValueSettings(fileTexts: [(name: "blueprints.tf", text: block + "\n")], taken: [])
+        #expect(masked.settings.map(\.title) == ["“Password” in Blueprint “Office Wi-Fi”"])
+
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let script = """
+            resource "jamfplatform_pro_script" "tidy" {
+              category_id     = "-1"
+              script_contents = <<-EOT
+                #!/bin/zsh
+                tidy() {
+                  name = "not this"
+                EOT
+              name            = "Tidy Up"
+            }
+            """
+        let text = [block, script, PluginRefusalsTests.signedProfile].joined(separator: "\n\n") + "\n"
+        try Data(text.utf8).write(to: directory.appending(path: "main.tf"))
+        let names = try ExportedObjectInventory.scan(directory: directory).map(\.displayName)
+        #expect(names == ["Office Wi-Fi", "Signed Restrictions", "Tidy Up"])
+    }
+
     @Test("A mask inside a JSON string can't be replaced and is named in a warning")
     func maskInAJSONString() {
         let text = #"""
