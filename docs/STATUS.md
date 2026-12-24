@@ -2,7 +2,7 @@
 
 As of 1.5.0 (24 December 2026). What the app can’t do yet, and what has and hasn’t been tried against real tenants. Changes are listed in [CHANGELOG.md](../CHANGELOG.md).
 
-The app’s own requests identify it to Jamf by name and version; deploys, Previews and captures still identify as the bundled engine plugins and jamformer, which can’t add the app’s name yet. The demo catalog is at 1.2.0 (2026-11-28, jamfplatform 1.8’s names; it needs the app 1.3.0 or later); 1.2.1, which lists the permissions jamfplatform 1.12.0 and later need for its Check-in & Inventory and Categories blocks, is published with the app’s 1.5.0.
+The app’s own requests identify it to Jamf by name and version; deploys, Previews and captures still identify as the bundled engine plugins and jamformer, which can’t add the app’s name yet. The demo catalog is at 1.2.1 (2026-12-24, published with the app’s 1.5.0; it needs the app 1.3.0 or later): it lists the permissions jamfplatform 1.12.0 and later need for its Check-in & Inventory and Categories blocks, and its blocks validate against jamfplatform 1.13.0.
 
 ## Never exercised live (schema-verified, validated, but unapplied)
 - ADE `.p7m` / Apps and Books `.vpptoken` uploads and Protect registration in Day 0 — wired and spec-verified, needing real Apple/Protect artifacts to fire for the first time.
