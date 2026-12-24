@@ -75,6 +75,9 @@ struct ExportView: View {
     @State private var groupAssignment: [String: UUID] = [:]
     @State private var selectedSourceID: UUID?
     @State private var captureOutcome: String?
+    /// What a capture or clone left out or needs first, each said on its
+    /// own warning line under the outcome, not inside the success message.
+    @State private var captureWarnings: [String] = []
 
     // Documentation step
     @State private var documentationText: String?
@@ -338,6 +341,7 @@ struct ExportView: View {
         errorMessage = nil
         exportResult = nil
         captureOutcome = nil
+        captureWarnings = []
         logTail = ["Starting export…"]
         let types = Array(selectedTypes)
         let session = session
@@ -454,10 +458,19 @@ struct ExportView: View {
                     Label(captureOutcome, systemImage: "checkmark.circle.fill")
                         .labelStyle(.tintedIcon(.green))
                         .font(.callout)
+                    ForEach(captureWarnings, id: \.self) { warning in
+                        Label(warning, systemImage: "exclamationmark.triangle.fill")
+                            .labelStyle(.tintedIcon(.orange))
+                            .font(.callout)
+                    }
                 }
             }
             .padding(4)
             .frame(maxWidth: .infinity, alignment: .leading)
+            // VoiceOver hears the outcome and what it left out.
+            .onChange(of: captureOutcome) { _, outcome in
+                if let outcome { announce(([outcome] + captureWarnings).joined(separator: " ")) }
+            }
         }
     }
 
@@ -574,9 +587,9 @@ struct ExportView: View {
             if captured.usesCategory { selection.existingCategory = .noCategory }
             target.blockSelections.append(selection)
             tenantStore.update(target)
+            captureWarnings = captured.warnings
             captureOutcome = "Staged \(captured.objectCount) object\(captured.objectCount == 1 ? "" : "s") on “\(target.name)”. Open that tenant and Preview Changes to deploy the clone."
                 + (captured.secretSettings.isEmpty ? "" : " First enter the clone’s \(captured.secretSettings.count == 1 ? "secret setting" : "\(captured.secretSettings.count) secret settings") on “\(target.name)”: secrets are never cloned.")
-                + (captured.warnings.isEmpty ? "" : " " + captured.warnings.joined(separator: " "))
             activityLog.append(ActivityLogEntry(
                 category: "Export", operation: "clone", detail: "\(tenant.name) → \(target.name)",
                 status: 200, duration: nil, note: "\(captured.objectCount) objects"
@@ -814,8 +827,8 @@ struct ExportView: View {
                 captured.append("\(group.name) (\(outcome.objectCount))")
                 notes += outcome.warnings.filter { !notes.contains($0) }
             }
+            captureWarnings = notes
             captureOutcome = "Captured \(captured.count) block\(captured.count == 1 ? "" : "s") into “\(source.name)”: \(captured.joined(separator: ", ")). Find them in the Building Blocks library."
-                + (notes.isEmpty ? "" : " " + notes.joined(separator: " "))
             activityLog.append(ActivityLogEntry(
                 category: "Export", operation: "capture-split", detail: tenant.name,
                 status: 200, duration: nil, note: "\(captured.count) blocks → \(source.name)"
@@ -867,11 +880,8 @@ struct ExportView: View {
                 prefixAllNames: prefixAllNames,
                 resolutionDirectory: result.outputURL
             ))
-            var outcome = "Captured \(captured.objectCount) object\(captured.objectCount == 1 ? "" : "s") into “\(source.name)” — find it in the Building Blocks library."
-            if !captured.warnings.isEmpty {
-                outcome += " " + captured.warnings.joined(separator: " ")
-            }
-            captureOutcome = outcome
+            captureWarnings = captured.warnings
+            captureOutcome = "Captured \(captured.objectCount) object\(captured.objectCount == 1 ? "" : "s") into “\(source.name)” — find it in the Building Blocks library."
             activityLog.append(ActivityLogEntry(
                 category: "Export", operation: "capture", detail: blockID,
                 status: 200, duration: nil, note: source.name
@@ -909,6 +919,7 @@ struct ExportView: View {
                 errorMessage = "The snapshot couldn’t be written."
                 return
             }
+            captureWarnings = []
             captureOutcome = "Snapshot saved to \(destination.lastPathComponent)."
             NSWorkspace.shared.activateFileViewerSelecting([destination])
         }

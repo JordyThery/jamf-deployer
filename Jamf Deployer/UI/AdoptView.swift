@@ -114,6 +114,9 @@ struct AdoptView: View {
     private var discoveryAnnouncement: String? {
         switch step {
         case .pickObjects: "Adopt found \(objects.count) object\(objects.count == 1 ? "" : "s")."
+        // Staging's notes (objects left out, retired settings) are said too.
+        case .ready(let count):
+            "Ready to adopt: \(count) object\(count == 1 ? "" : "s") staged." + (stagingNote.map { " \($0)" } ?? "")
         case .failed(let message): "Discovery failed: \(message)"
         default: nil
         }

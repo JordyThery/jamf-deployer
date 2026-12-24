@@ -242,6 +242,8 @@ struct Day0SetupView: View {
                 if let page = renewal.page {
                     Link(renewals.count == 1 ? "Open in Jamf Pro" : "Open “\(renewal.name)” in Jamf Pro", destination: page)
                         .accessibilityLabel("Open “\(renewal.name)” in Jamf Pro")
+                        // Voice Control also answers to the words on screen.
+                        .accessibilityInputLabels(["Open “\(renewal.name)” in Jamf Pro", "Open in Jamf Pro"])
                 }
             }
         }
