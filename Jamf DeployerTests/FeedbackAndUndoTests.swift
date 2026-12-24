@@ -131,6 +131,7 @@ struct FeedbackAndUndoTests {
         undoManager.beginUndoGrouping()
         store.updateBaseline(scoped, undoManager: undoManager, actionName: "Change Scope of Mac App Store Apps")
         undoManager.endUndoGrouping()
+        #expect(undoManager.undoMenuItemTitle == "Undo Change Scope of Mac App Store Apps")
 
         // later, without Undo steps of their own: an app list and a typed setting
         var later = try #require(store.tenant(id: lab.id))
@@ -302,14 +303,23 @@ struct FeedbackAndUndoTests {
         #expect(Day0Service.expired(tokens, now: now).map(\.id) == ["7"])
 
         let jamfPro = URL(string: "https://example.jamfcloud.com")!
-        #expect(Day0Service.adePage(jamfProURL: jamfPro, id: "7")?.absoluteString
-                == "https://example.jamfcloud.com/deviceEnrollmentProgram.html?id=7&o=r")
-        #expect(Day0Service.vppPage(jamfProURL: URL(string: "https://example.jamfcloud.com/")!, id: "3")?.absoluteString
-                == "https://example.jamfcloud.com/vppAccounts.html?id=3&o=r")
-        // no link without the address or a plain ID
+        // the same page with and without a slash after the server address
+        for server in ["https://example.jamfcloud.com", "https://example.jamfcloud.com/"] {
+            let base = URL(string: server)!
+            #expect(Day0Service.adePage(jamfProURL: base, id: "7")?.absoluteString
+                    == "https://example.jamfcloud.com/deviceEnrollmentProgramInstances.html?id=7&o=r")
+            #expect(Day0Service.vppPage(jamfProURL: base, id: "3")?.absoluteString
+                    == "https://example.jamfcloud.com/view/settings/global-management/volume-purchasing/locations/3")
+        }
+        // no link without the address or an ID of digits only
         #expect(Day0Service.adePage(jamfProURL: nil, id: "7") == nil)
+        #expect(Day0Service.vppPage(jamfProURL: nil, id: "3") == nil)
         #expect(Day0Service.adePage(jamfProURL: jamfPro, id: nil) == nil)
-        #expect(Day0Service.vppPage(jamfProURL: jamfPro, id: "3&o=e") == nil)
+        #expect(Day0Service.adePage(jamfProURL: jamfPro, id: "") == nil)
+        for id in ["3&o=e", "3/../../dashboard", "3?x=1", "٣", " 3"] {
+            #expect(Day0Service.adePage(jamfProURL: jamfPro, id: id) == nil)
+            #expect(Day0Service.vppPage(jamfProURL: jamfPro, id: id) == nil)
+        }
 
         // the step with an expired token offers the page, not the upload
         let expired = Day0Step(id: "ade", title: "Automated Device Enrollment",

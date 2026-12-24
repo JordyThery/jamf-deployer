@@ -83,21 +83,28 @@ final class Day0Service {
         }
     }
 
-    /// Jamf Pro's page for an Automated Device Enrollment instance.
+    /// Jamf Pro's page for an Automated Device Enrollment instance
+    /// (`/deviceEnrollmentProgramInstances.html?id=<id>&o=r`).
     static func adePage(jamfProURL: URL?, id: String?) -> URL? {
-        page(jamfProURL, "deviceEnrollmentProgram.html", id: id)
-    }
-
-    /// Jamf Pro's page for an Apps and Books (volume purchasing) location.
-    static func vppPage(jamfProURL: URL?, id: String?) -> URL? {
-        page(jamfProURL, "vppAccounts.html", id: id)
-    }
-
-    private static func page(_ base: URL?, _ name: String, id: String?) -> URL? {
-        guard let base, let id, !id.isEmpty, id.allSatisfy(\.isNumber) else { return nil }
-        return base.appending(path: name).appending(queryItems: [
+        guard let base = jamfProURL, let id = plainID(id) else { return nil }
+        return base.appending(path: "deviceEnrollmentProgramInstances.html").appending(queryItems: [
             URLQueryItem(name: "id", value: id), URLQueryItem(name: "o", value: "r"),
         ])
+    }
+
+    /// Jamf Pro's page for an Apps and Books (volume purchasing) location;
+    /// its ID is part of the path
+    /// (`/view/settings/global-management/volume-purchasing/locations/<id>`).
+    static func vppPage(jamfProURL: URL?, id: String?) -> URL? {
+        guard let base = jamfProURL, let id = plainID(id) else { return nil }
+        return base.appending(path: "view/settings/global-management/volume-purchasing/locations/\(id)")
+    }
+
+    /// The ID when it holds only the digits 0 to 9, so nothing else can
+    /// reach the address.
+    private static func plainID(_ id: String?) -> String? {
+        guard let id, !id.isEmpty, id.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        return id
     }
 
     /// The tokens that have expired. Dates are Jamf's `yyyy-MM-dd…`; a

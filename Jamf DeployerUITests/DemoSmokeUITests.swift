@@ -485,6 +485,90 @@ final class DemoSmokeUITests: DeployerUITestCase {
 
     private let lab = "Contoso Lab (Demo)"
 
+    // MARK: Undo and Redo
+
+    /// Edit › Undo and Edit › Redo in the baseline editor keep what was
+    /// typed: a block unselected by Undo comes back with its settings, and
+    /// Undo of a scope change leaves a later typed setting alone. Typing
+    /// ends (focus moves to the sidebar) before each Undo, so the text
+    /// field's own Undo never answers.
+    func test22UndoAndRedoKeepTypedSettings() {
+        // 1. Select a block, type a setting, Undo until it's unselected, Redo.
+        openDemoTenant(contoso)
+        let store = blockCheckbox("Mac App Store Apps")
+        scrollIntoView(store, timeout: 20)
+        XCTAssertEqual(store.value as? Int, 0, "Mac App Store Apps starts unselected")
+        store.click()
+        XCTAssertTrue(waitValue(store, 1), "The block wasn’t selected")
+        let location = requiredField(of: "Mac App Store Apps")
+        type("Contoso Apps and Books", into: location)
+        endEditing(contoso, location)
+        for _ in 0..<3 where (store.value as? Int) != 0 {
+            editMenu("Undo")
+        }
+        XCTAssertTrue(waitValue(store, 0), "Undo didn’t unselect the block")
+        editMenu("Redo")
+        XCTAssertTrue(waitValue(store, 1), "Redo didn’t bring the block back")
+        let redone = requiredField(of: "Mac App Store Apps")
+        XCTAssertEqual(redone.value as? String, "Contoso Apps and Books", "Redo brought the block back without its typed setting")
+
+        // 2. Change the scope, type a setting, Undo once: the scope goes
+        // back, the typed setting stays.
+        let scope = mainWindow.popUpButtons.matching(NSPredicate(format: "value == 'Choose a group…'")).firstMatch
+        scrollIntoView(scope)
+        XCTAssertTrue(scope.waitForExistence(timeout: 10), "No scope picker")
+        scope.click()
+        tap(app.menuItems["All Managed Clients"], timeout: 20)
+        let chosen = mainWindow.popUpButtons.matching(NSPredicate(format: "value == 'All Managed Clients'")).firstMatch
+        XCTAssertTrue(chosen.waitForExistence(timeout: 10), "The group wasn’t chosen")
+        let field = requiredField(of: "Mac App Store Apps")
+        field.click()
+        field.typeKey("a", modifierFlags: .command)
+        field.typeText("Contoso VPP")
+        endEditing(contoso, field)
+        editMenu("Undo")
+        XCTAssertTrue(scope.waitForExistence(timeout: 10), "Undo didn’t put the scope back")
+        XCTAssertEqual(requiredField(of: "Mac App Store Apps").value as? String, "Contoso VPP",
+                       "Undo of the scope also undid the typed setting")
+
+        // A preset can't be checked here: Demo Mode has only the built-in
+        // catalog, which has no presets, and dims Manage Sources…; the unit
+        // test redoKeepsTypedSettings covers Undo and Redo of a preset.
+    }
+
+    /// The block's required text setting (its settings open by themselves
+    /// while the block has no group).
+    private func requiredField(of block: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let field = mainWindow.textFields.matching(NSPredicate(format: "placeholderValue == 'Required'")).firstMatch
+        if !field.waitForExistence(timeout: 5) { openSettings(of: "\(block),") }
+        scrollIntoView(field)
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "\(block)’s settings didn’t open", file: file, line: line)
+        return field
+    }
+
+    /// Ends typing: the tenant's sidebar row (already selected) takes the
+    /// focus, so the text field's own Undo is out of the way.
+    private func endEditing(_ tenant: String, _ field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        openSidebar(tenant)
+        let unfocused = NSPredicate(format: "hasKeyboardFocus == false")
+        let left = XCTNSPredicateExpectation(predicate: unfocused, object: field)
+        XCTAssertEqual(XCTWaiter.wait(for: [left], timeout: 5), .completed, "The text field kept the focus", file: file, line: line)
+    }
+
+    /// Edit › Undo or Edit › Redo from the menu bar.
+    private func editMenu(_ action: String, file: StaticString = #filePath, line: UInt = #line) {
+        tap(app.menuBars.menuBarItems["Edit"], file: file, line: line)
+        let item = app.menuBars.menuItems.matching(NSPredicate(format: "title BEGINSWITH %@", action)).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "No Edit › \(action)", file: file, line: line)
+        guard item.isEnabled else {
+            XCTFail("Edit › \(action) is dimmed", file: file, line: line)
+            app.typeKey(.escape, modifierFlags: [])
+            return
+        }
+        item.click()
+        sleep(1)
+    }
+
     private var mainWindow: XCUIElement { app.windows["main"].firstMatch }
 
     /// Selects a demo tenant and one of its sections. Its page's title is the
