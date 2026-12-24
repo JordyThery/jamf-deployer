@@ -10,7 +10,7 @@ import JTKit
 /// Everything that writes to tenants still runs on the bundled OpenTofu.
 @Observable
 final class TerraformManager {
-    static let pinnedVersion = "1.16.6"
+    static let pinnedVersion = "1.17.3"
 
     enum Status: Equatable {
         case notInstalled

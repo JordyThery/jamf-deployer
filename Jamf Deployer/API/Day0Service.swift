@@ -40,6 +40,37 @@ final class Day0Service {
 
     // MARK: Detection
 
+    static let adeRenewal = "Download a new server token from Apple Business or Apple School Manager and upload it here."
+    static let vppRenewal = "Download a new location token (.vpptoken) from Apple Business or Apple School Manager › Payments and Billing and upload it here."
+
+    /// The state of a step with tokens, from every instance or location:
+    /// done when none has expired, to do when one has (each expired one
+    /// named), nil when there are none. Dates are Jamf's `yyyy-MM-dd…`; a
+    /// token expires at the end of its day, in UTC.
+    static func tokenState(_ tokens: [(name: String, expiration: String?)], renewal: String,
+                           now: Date = .now) -> Day0Step.State? {
+        guard !tokens.isEmpty else { return nil }
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.timeZone = TimeZone(identifier: "UTC")
+        parser.dateFormat = "yyyy-MM-dd"
+        func day(_ raw: String?) -> String? { raw.map { String($0.prefix(10)) } }
+        let expired = tokens.filter { token in
+            guard let day = day(token.expiration), let date = parser.date(from: day) else { return false }
+            return date.addingTimeInterval(86_400) <= now
+        }
+        if !expired.isEmpty {
+            let names = expired.map { "“\($0.name)” on \(day($0.expiration) ?? "")" }
+            let lead = names.count == 1 ? "The token of \(names[0].replacingOccurrences(of: "” on ", with: "” expired on "))."
+                : "Tokens expired: \(names.joined(separator: ", "))."
+            return .pending(detail: "\(lead) \(renewal)")
+        }
+        let connected = tokens.map { token in
+            "“\(token.name)” connected\(day(token.expiration).map { ", token expires \($0)" } ?? "")"
+        }
+        return .done(detail: connected.joined(separator: "; ") + ".")
+    }
+
     func detect(tenant: Tenant) async {
         isDetecting = true
         defer { isDetecting = false }
@@ -58,6 +89,15 @@ final class Day0Service {
                 detected.append(Day0Step(id: id, title: title, state: .skipped))
             } else {
                 detected.append(Day0Step(id: id, title: title, state: state))
+            }
+        }
+
+        // An expired token needs attention even in a step skipped earlier.
+        func addTokenStep(_ id: String, _ title: String, _ state: Day0Step.State) {
+            if case .pending = state {
+                detected.append(Day0Step(id: id, title: title, state: state))
+            } else {
+                add(id, title, state)
             }
         }
 
@@ -86,9 +126,9 @@ final class Day0Service {
         do {
             let instances = try await client.allPages("/pro/v1/device-enrollments", as: ADEInstance.self,
                                                       privileges: [.readDeviceEnrollmentProgramInstances])
-            if let instance = instances.first {
-                add("ade", "Automated Device Enrollment",
-                    .done(detail: "“\(instance.name)” connected\(instance.tokenExpirationDate.map { ", token expires \($0)" } ?? "")."))
+            if let state = Self.tokenState(instances.map { (name: $0.name, expiration: $0.tokenExpirationDate) },
+                                           renewal: Self.adeRenewal) {
+                addTokenStep("ade", "Automated Device Enrollment", state)
             } else {
                 add("ade", "Automated Device Enrollment",
                     .pending(detail: "Connect Apple Business or Apple School Manager so new devices enroll automatically: download the public key, create the MDM server there, upload its token here."))
@@ -105,9 +145,9 @@ final class Day0Service {
         do {
             let locations = try await client.allPages("/pro/v1/volume-purchasing-locations", as: VPPLocation.self,
                                                       privileges: [.readVolumePurchasingLocations])
-            if let location = locations.first {
-                add("vpp", "Apps and Books",
-                    .done(detail: "“\(location.name ?? "Location")” connected\(location.tokenExpiration.map { ", token expires \($0.prefix(10))" } ?? "")."))
+            if let state = Self.tokenState(locations.map { (name: $0.name ?? "Location", expiration: $0.tokenExpiration) },
+                                           renewal: Self.vppRenewal) {
+                addTokenStep("vpp", "Apps and Books", state)
             } else {
                 add("vpp", "Apps and Books",
                     .pending(detail: "Upload the location token (.vpptoken) from Apple Business or Apple School Manager › Payments and Billing."))

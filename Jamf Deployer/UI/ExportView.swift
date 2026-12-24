@@ -576,6 +576,7 @@ struct ExportView: View {
             tenantStore.update(target)
             captureOutcome = "Staged \(captured.objectCount) object\(captured.objectCount == 1 ? "" : "s") on “\(target.name)”. Open that tenant and Preview Changes to deploy the clone."
                 + (captured.secretSettings.isEmpty ? "" : " First enter the clone’s \(captured.secretSettings.count == 1 ? "secret setting" : "\(captured.secretSettings.count) secret settings") on “\(target.name)”: secrets are never cloned.")
+                + (captured.warnings.isEmpty ? "" : " " + captured.warnings.joined(separator: " "))
             activityLog.append(ActivityLogEntry(
                 category: "Export", operation: "clone", detail: "\(tenant.name) → \(target.name)",
                 status: 200, duration: nil, note: "\(captured.objectCount) objects"
@@ -748,7 +749,13 @@ struct ExportView: View {
     }
 
     private func assignedCount(_ groupID: UUID) -> Int {
-        groupAssignment.values.filter { $0 == groupID }.count
+        members(of: groupID).count
+    }
+
+    /// The objects assigned to a block that are still selected: an object
+    /// deselected after it was assigned is never captured.
+    private func members(of groupID: UUID) -> Set<String> {
+        Set(groupAssignment.filter { $0.value == groupID && selectedObjects.contains($0.key) }.keys)
     }
 
     private var populatedGroupCount: Int {
@@ -782,9 +789,10 @@ struct ExportView: View {
         guard let sourceID = effectiveSourceID,
               let source = catalogSources.customSources.first(where: { $0.id == sourceID }) else { return }
         var captured: [String] = []
+        var notes: [String] = []
         do {
             for group in splitGroups where assignedCount(group.id) > 0 {
-                let members = Set(groupAssignment.filter { $0.value == group.id }.keys)
+                let members = members(of: group.id)
                 let staging = FileManager.default.temporaryDirectory
                     .appending(path: "capture-split-\(UUID().uuidString)")
                 defer { try? FileManager.default.removeItem(at: staging) }
@@ -804,8 +812,10 @@ struct ExportView: View {
                     resolutionDirectory: result.outputURL
                 ))
                 captured.append("\(group.name) (\(outcome.objectCount))")
+                notes += outcome.warnings.filter { !notes.contains($0) }
             }
             captureOutcome = "Captured \(captured.count) block\(captured.count == 1 ? "" : "s") into “\(source.name)”: \(captured.joined(separator: ", ")). Find them in the Building Blocks library."
+                + (notes.isEmpty ? "" : " " + notes.joined(separator: " "))
             activityLog.append(ActivityLogEntry(
                 category: "Export", operation: "capture-split", detail: tenant.name,
                 status: 200, duration: nil, note: "\(captured.count) blocks → \(source.name)"

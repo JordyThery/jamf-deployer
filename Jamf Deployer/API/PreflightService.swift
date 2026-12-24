@@ -34,7 +34,7 @@ nonisolated enum PreflightService {
     /// by JTKit: the Platform permission, and for Jamf Pro connections the
     /// privilege from JTKit's table.
     static let permissionChecks: [JamfPlatform.PermissionCheck] = [
-        .init("Read categories", path: "/pro/v1/categories", permission: "categories:read",
+        .init("Read categories", path: categoriesPath, permission: JamfPlatform.Permission.categoriesRead,
               jamfProPrivilege: JamfPro.Privilege.readCategories.rawValue),
         .init("Read scripts", path: "/pro/v1/scripts", permission: "scripts:read",
               jamfProPrivilege: JamfPro.Privilege.readScripts.rawValue),
@@ -46,6 +46,22 @@ nonisolated enum PreflightService {
 
     /// The Jamf Pro privileges for connecting, as the wizard lists them.
     static var jamfProPrivileges: [String] { permissionChecks.compactMap(\.jamfProPrivilege) }
+
+    static let categoriesPath = "/pro/v1/categories"
+
+    /// What a check needs over the Platform API, one check per permission:
+    /// listing categories needs `self-service:read` next to
+    /// `categories:read` (403 with only the first, Jamf Pro 11.34.1), so a
+    /// refused categories read names both. A direct connection needs only
+    /// Read Categories.
+    static func platformChecks(_ check: JamfPlatform.PermissionCheck) -> [JamfPlatform.PermissionCheck] {
+        guard check.path == categoriesPath else { return [check] }
+        return JamfPlatform.Permission.categoriesListReads.map { permission in
+            var named = check
+            named.permission = permission
+            return named
+        }
+    }
 
     private static let adePath = "/pro/v1/device-enrollments"
     private static let vppPath = "/pro/v1/volume-purchasing-locations"
@@ -167,7 +183,7 @@ nonisolated enum PreflightService {
 
         // 4. Existing content: decides whether to suggest Adopt first.
         do {
-            async let categories = client.page("/pro/v1/categories", pageSize: 1, privileges: [.readCategories]) { _ in () }
+            async let categories = client.page(categoriesPath, pageSize: 1, privileges: [.readCategories]) { _ in () }
             async let scripts = client.page("/pro/v1/scripts", pageSize: 1, privileges: [.readScripts]) { _ in () }
             let total = try await count(categories) + count(scripts)
             snapshot.tenantHasContent = total > 0
@@ -222,7 +238,8 @@ nonisolated enum PreflightService {
         server: JamfPlatform.Server,
         signIn: SignInMethod = .apiClient
     ) -> PreflightCheck {
-        let hint = JamfPlatform.PermissionCheck.hint(for: [check], on: server, signIn: signIn) ?? check.hint(on: server)
+        let named = server == .jamfPro ? [check] : platformChecks(check)
+        let hint = JamfPlatform.PermissionCheck.hint(for: named, on: server, signIn: signIn) ?? check.hint(on: server)
         let (outcome, detail): (PreflightCheck.Outcome, String) = switch result {
         case .allowed: (.pass, "Allowed.")
         case .missingPermission: (.fail, "Not allowed. \(hint)")

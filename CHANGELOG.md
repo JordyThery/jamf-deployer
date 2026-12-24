@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.5.0
+
+- OpenTofu 1.13.13, jamfplatform 1.13.0 and jamformer 0.8.0 are built in, and Capture and Adopt use Terraform 1.17.3. New exported repositories use Terraform 1.17.3 by default.
+- After the update, Check for Changes can show a few settings once, because Jamf now reports them differently: the check-in settings’ network state change triggers, four package options and the prefill type of older Mac PreStages. Deploying or keeping the change settles them.
+- Check-in settings now need Read and Update on policies over the Jamf Platform API. Captured and adopted check-in settings ask for them.
+- Over the Jamf Platform API, listing categories needs Self Service read as well as Categories read. The permission check, Test Connection and the category picker name both.
+- Capture, clone and adopt leave out what Jamf can’t deploy, with a note: Blueprints without steps, signed configuration profiles and a policy’s Disable FileVault account action.
+- A captured or cloned Blueprint with a hidden value, such as a Wi‑Fi password, asks for the real value as a secret setting, and Preview waits until it’s entered. An adopted Blueprint keeps its value, and Preview explains that changing its steps needs the real one.
+- Clearer messages when a name holds an emoji, a Blueprint holds a hidden value, or a Mac App Store app assigns licenses without an Apps and Books location.
+- Add a Custom Object no longer offers Automated Device Enrollment instances and Apps and Books locations, which need a token from Apple.
+- Undo reverses only the change you made and keeps later edits.
+- Separate Blocks captures only the objects you selected, and the notes about what was left out also appear after a clone and after Separate Blocks.
+- Day 0 Setup checks every token and shows an expired one as needing attention. It also says so when the public key can’t be saved.
+- In the baseline editor, groups and categories load separately, so a problem with one doesn’t hide the other.
+- The picker for existing mobile device groups uses Jamf’s current list.
+
 ## 1.4.0 — 2026-12-24
 
 - Quitting during a deploy or another change now waits until it has finished, so nothing is left in Jamf without a record and no tenant stays locked.

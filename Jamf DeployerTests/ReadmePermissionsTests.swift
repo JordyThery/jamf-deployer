@@ -81,7 +81,8 @@ struct ReadmePermissionsTests {
         let inTable = rows.reduce(into: Set<String>()) { $0.formUnion(Self.scopes(in: $1.permission)) }
         let required = rows.filter(\.isRequired).reduce(into: Set<String>()) { $0.formUnion(Self.scopes(in: $1.permission)) }
 
-        let checked = Set(PreflightService.permissionChecks.map(\.permission))
+        // Over the Platform API listing categories needs self-service:read too.
+        let checked = Set(PreflightService.permissionChecks.flatMap(PreflightService.platformChecks).map(\.permission))
         let fromCode = checked
             .union(ConnectTenantWizard.requiredPermissions)
             .union(try Self.builtInBlocks().flatMap(\.permissions))
@@ -91,7 +92,7 @@ struct ReadmePermissionsTests {
         // list of their own in the code.
         let exceptions: Set<String> = [
             "jss-url:read",                                // Read JSS URL
-            "self-service:read", "self-service:create",    // Self Service branding
+            "self-service:create",                         // Self Service branding
             "sso-settings:read",                           // Read SSO Settings
             "jamf-protect-deployments:read",               // Read Jamf Protect Settings/Deployments
             "jamf-protect-deployments:update",             // Update Jamf Protect Settings

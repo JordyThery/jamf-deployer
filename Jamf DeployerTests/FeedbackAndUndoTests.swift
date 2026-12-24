@@ -95,6 +95,66 @@ struct FeedbackAndUndoTests {
         #expect(store.tenant(id: lab.id)?.blockSelections.map(\.blockID) == ["categories"])
     }
 
+    @Test("Undo of a scope change keeps a setting typed and an app list picked later")
+    func undoKeepsLaterSettings() throws {
+        let (store, root) = makeStore("undo-later")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+        var lab = tenant()
+        var apps = BlockSelection(blockID: "mac-app-store", settings: ["apps_json": "[]", "vpp_location_name": "Main"])
+        apps.existingScope = ExistingObjectRef(id: "1", name: "All Macs")
+        lab.blockSelections = [BlockSelection(blockID: "categories"), apps]
+        store.add(lab)
+
+        var scoped = lab
+        scoped.blockSelections[1].existingScope = ExistingObjectRef(id: "7", name: "Pilot")
+        undoManager.beginUndoGrouping()
+        store.updateBaseline(scoped, undoManager: undoManager, actionName: "Change Scope of Mac App Store Apps")
+        undoManager.endUndoGrouping()
+
+        // later, without Undo steps of their own: an app list and a typed setting
+        var later = try #require(store.tenant(id: lab.id))
+        later.blockSelections[1].settings["apps_json"] = #"[{"adamId":"409183694"}]"#
+        later.blockSelections[1].settings["vpp_location_name"] = "Branch"
+        later.blockSelections[0].settings["prefix"] = "IT"
+        store.update(later)
+
+        undoManager.undo()
+        let undone = try #require(store.tenant(id: lab.id))
+        #expect(undone.blockSelections[1].existingScope?.name == "All Macs")
+        #expect(undone.blockSelections[1].settings["apps_json"] == #"[{"adamId":"409183694"}]"#)
+        #expect(undone.blockSelections[1].settings["vpp_location_name"] == "Branch")
+        #expect(undone.blockSelections[0].settings["prefix"] == "IT")
+
+        undoManager.redo()
+        let redone = try #require(store.tenant(id: lab.id))
+        #expect(redone.blockSelections[1].existingScope?.name == "Pilot")
+        #expect(redone.blockSelections[1].settings["vpp_location_name"] == "Branch")
+    }
+
+    @Test("Undo of a selection removes only that block; Undo of a removal puts it back in its place")
+    func undoSelectionAndRemoval() {
+        var lab = tenant()
+        lab.blockSelections = [BlockSelection(blockID: "a"), BlockSelection(blockID: "b"), BlockSelection(blockID: "c")]
+        // the change removed b (deployed, so a pending removal)
+        let change = BaselineChange(
+            selectionsBefore: lab.blockSelections,
+            selectionsAfter: [BlockSelection(blockID: "a"), BlockSelection(blockID: "c")],
+            removalsBefore: [], removalsAfter: [BlockRemoval(blockID: "b", keepInJamf: true)])
+        var current = lab
+        current.blockSelections = [BlockSelection(blockID: "a", settings: ["x": "later"]), BlockSelection(blockID: "c"),
+                                   BlockSelection(blockID: "d")]
+        current.pendingRemovals = [BlockRemoval(blockID: "b", keepInJamf: true)]
+        let undone = change.undone(current)
+        #expect(undone.blockSelections.map(\.blockID) == ["a", "b", "c", "d"])
+        #expect(undone.blockSelections[0].settings["x"] == "later")
+        #expect(undone.pendingRemovals.isEmpty)
+        let redone = change.redone(undone)
+        #expect(redone.blockSelections.map(\.blockID) == ["a", "c", "d"])
+        #expect(redone.pendingRemovals == [BlockRemoval(blockID: "b", keepInJamf: true)])
+    }
+
     @Test("After a deploy, Undo leaves the baseline alone")
     func undoAfterDeployDoesNothing() throws {
         let (store, root) = makeStore("undo-deploy")
@@ -126,6 +186,27 @@ struct FeedbackAndUndoTests {
     }
 
     // MARK: Day 0
+
+    @Test("Day 0 looks at every token, and an expired one needs attention")
+    func day0Tokens() {
+        let now = ISO8601DateFormatter().date(from: "2026-12-24T09:00:00Z")!
+        let renewal = Day0Service.adeRenewal
+        #expect(Day0Service.tokenState([], renewal: renewal, now: now) == nil)
+        #expect(Day0Service.tokenState([(name: "Main", expiration: "2027-06-04"), (name: "Branch", expiration: nil)],
+                                       renewal: renewal, now: now)
+                == .done(detail: "“Main” connected, token expires 2027-06-04; “Branch” connected."))
+        // the second one expired: not hidden behind the first
+        #expect(Day0Service.tokenState([(name: "Main", expiration: "2027-06-04"), (name: "Branch", expiration: "2026-11-30")],
+                                       renewal: renewal, now: now)
+                == .pending(detail: "The token of “Branch” expired on 2026-11-30. \(renewal)"))
+        // Apps and Books dates carry a time; a token is good through its own day
+        #expect(Day0Service.tokenState([(name: "Store", expiration: "2026-12-24T00:00:00.000+0000")],
+                                       renewal: Day0Service.vppRenewal, now: now)
+                == .done(detail: "“Store” connected, token expires 2026-12-24."))
+        #expect(Day0Service.tokenState([(name: "A", expiration: "2026-01-01"), (name: "B", expiration: "2026-02-01")],
+                                       renewal: renewal, now: now)
+                == .pending(detail: "Tokens expired: “A” on 2026-01-01, “B” on 2026-02-01. \(renewal)"))
+    }
 
     @Test("A refused read says the role can't read it, not that the step isn't set up")
     func day0RefusedRead() {

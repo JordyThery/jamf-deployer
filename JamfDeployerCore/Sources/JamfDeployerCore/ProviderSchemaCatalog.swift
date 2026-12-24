@@ -62,7 +62,22 @@ public nonisolated struct ProviderSchemaCatalog: Sendable {
         public var isFormEditable: Bool {
             attributes.filter(\.required).allSatisfy(\.isEditablePrimitive)
         }
+
+        /// Whether "Add a Custom Object" offers the type: form-editable, and
+        /// creatable without a value the form can't take.
+        public var isOfferedAsCustomObject: Bool {
+            isFormEditable && !ProviderSchemaCatalog.needsTokenToCreate.contains(name)
+        }
     }
+
+    /// Types whose token became optional in jamfplatform 1.12.0 (it may be
+    /// left out after the object exists), but that Jamf can't create without
+    /// one: Automated Device Enrollment instances and Apps and Books
+    /// locations. Day 0 uploads their tokens instead.
+    public static let needsTokenToCreate: Set<String> = [
+        "jamfplatform_pro_automated_device_enrollment",
+        "jamfplatform_pro_volume_purchasing_location",
+    ]
 
     public var resourceTypes: [ResourceType]
 

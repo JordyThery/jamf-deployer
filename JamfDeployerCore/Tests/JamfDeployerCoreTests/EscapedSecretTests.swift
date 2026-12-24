@@ -90,6 +90,9 @@ struct MixedScopeCaptureTests {
         resource "jamfplatform_blueprints_blueprint" "zz_mixed" {
           name          = "ZZ Mixed"
           device_groups = ["11111111-2222-3333-4444-555555555555"]
+          component_blocks = [{
+            name = "Step"
+          }]
         }
 
         """.utf8).write(to: source.appending(path: "blueprint.tf"))

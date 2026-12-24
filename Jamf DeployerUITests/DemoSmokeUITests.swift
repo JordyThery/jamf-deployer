@@ -224,7 +224,7 @@ final class DemoSmokeUITests: DeployerUITestCase {
         let scope = mainWindow.popUpButtons.matching(NSPredicate(format: "value == 'Choose a group…'")).firstMatch
         scrollIntoView(scope)
         XCTAssertTrue(scope.waitForExistence(timeout: 10), "No scope picker")
-        XCTAssertFalse(anyContaining("Existing groups and categories couldn’t be loaded").waitForExistence(timeout: 2),
+        XCTAssertFalse(anyContaining("Existing groups couldn’t be loaded").waitForExistence(timeout: 2),
                        "The demo server’s groups didn’t load")
         scope.click()
         tap(app.menuItems["All Managed Clients"], timeout: 20)

@@ -67,20 +67,61 @@ actor JamformerRunner {
         return types
     }
 
+    /// The temporary folder jamformer (and the Terraform it starts) gets as
+    /// its `TMPDIR`. Since 0.8.0 jamformer keeps the raw `terraform query`
+    /// event stream there, as `jamformer-query-events-*.json`, and deletes it
+    /// when it ends; a run that is killed (the app quit during an export)
+    /// leaves it behind, and it holds every object read, secrets included.
+    /// A folder of the app's own, so the cleanup at launch never touches a
+    /// file of a jamformer the user runs themselves.
+    nonisolated static var toolTemporaryFolder: URL {
+        FileManager.default.temporaryDirectory.appending(path: "jamf-deployer-jamformer", directoryHint: .isDirectory)
+    }
+
     /// Removes export folders older than a day from the temporary
-    /// directory; each holds a copy of the provider download.
-    nonisolated static func removeStaleExports() {
+    /// directory (each holds a copy of the provider download), and every
+    /// query event file a jamformer run left behind. Runs at launch, when
+    /// no export of this app is running.
+    nonisolated static func removeStaleExports(in temporary: URL = FileManager.default.temporaryDirectory,
+                                               toolFolder: URL = toolTemporaryFolder) {
         let fileManager = FileManager.default
-        let temporary = fileManager.temporaryDirectory
         let cutoff = Date.now.addingTimeInterval(-86_400)
-        guard let entries = try? fileManager.contentsOfDirectory(
+        if let entries = try? fileManager.contentsOfDirectory(
             at: temporary, includingPropertiesForKeys: [.contentModificationDateKey]
-        ) else { return }
-        for entry in entries where entry.lastPathComponent.hasPrefix("jamf-deployer-export-") {
-            let modified = (try? entry.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-            if let modified, modified < cutoff {
+        ) {
+            for entry in entries where entry.lastPathComponent.hasPrefix("jamf-deployer-export-") {
+                let modified = (try? entry.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+                if let modified, modified < cutoff {
+                    try? fileManager.removeItem(at: entry)
+                }
+            }
+        }
+        if let entries = try? fileManager.contentsOfDirectory(at: toolFolder, includingPropertiesForKeys: nil) {
+            for entry in entries where entry.lastPathComponent.hasPrefix("jamformer-query-events-") {
                 try? fileManager.removeItem(at: entry)
             }
+        }
+    }
+
+    /// Where a run's `-query-diagnostics` go: next to its output folder (not
+    /// inside it, where they would become part of the capture), with the same
+    /// prefix, so the cleanup at launch also finds one a run left behind.
+    /// The diagnostics hold no object contents: jamformer keeps only
+    /// diagnostics, log lines and list markers.
+    nonisolated static func diagnosticsURL(for outputURL: URL) -> URL {
+        outputURL.deletingLastPathComponent().appending(path: outputURL.lastPathComponent + "-query-diagnostics.ndjson")
+    }
+
+    /// Whether a failed run is the settings-only case: the exporter always
+    /// runs a search phase, and with nothing searchable selected Terraform
+    /// stops with "No resources to query", which jamformer (since 0.8.0)
+    /// writes to the `-query-diagnostics` file, not into the output folder.
+    nonisolated static func needsHelperRetry(exitCode: Int32, provider: String, includeResources: [String],
+                                             diagnostics: String?) -> Bool {
+        guard exitCode != 0, provider == "jamfplatform", !includeResources.contains("category"),
+              let diagnostics else { return false }
+        return diagnostics.split(whereSeparator: \.isNewline).contains { line in
+            line.contains("\"type\":\"diagnostic\"") && line.contains("No resources to query")
         }
     }
 
@@ -99,12 +140,14 @@ actor JamformerRunner {
         let outputURL = FileManager.default.temporaryDirectory
             .appending(path: "jamf-deployer-export-\(UUID().uuidString)")
 
+        let diagnosticsURL = Self.diagnosticsURL(for: outputURL)
         var arguments = [
             "-skip-update-check",
             "-provider", provider,
             "-include-resources", includeResources.joined(separator: " "),
             "-terraform-path", terraformPath,
             "-output", outputURL.path,
+            "-query-diagnostics", diagnosticsURL.path,
         ]
         if !includePackageFiles {
             arguments.append("-skip-package-downloads")
@@ -156,23 +199,25 @@ actor JamformerRunner {
 
         var result = try await run(arguments: arguments, provider: provider, environment: environment, onLine: onLine)
         result.outputURL = outputURL
+        let diagnostics = try? String(contentsOf: diagnosticsURL, encoding: .utf8)
+        try? FileManager.default.removeItem(at: diagnosticsURL)
 
         // The exporter always runs a search phase, but settings-style types
         // have nothing to search; a selection with only those fails with
         // "No resources to query". Retry with a small searchable helper type
         // and drop its files from the result.
-        if result.exitCode != 0,
-           provider == "jamfplatform",
-           !includeResources.contains("category"),
-           let events = try? String(contentsOf: outputURL.appending(path: "query_events.json"), encoding: .utf8),
-           events.contains("No resources to query") {
+        if Self.needsHelperRetry(exitCode: result.exitCode, provider: provider, includeResources: includeResources,
+                                 diagnostics: diagnostics) {
             onLine?("The selected types have no searchable objects — retrying with a helper type.")
             let retryURL = FileManager.default.temporaryDirectory
                 .appending(path: "jamf-deployer-export-\(UUID().uuidString)")
+            let retryDiagnostics = Self.diagnosticsURL(for: retryURL)
             let retryArguments = Self.helperRetryArguments(arguments, includeResources: includeResources,
-                                                           outputPath: retryURL.path)
+                                                           outputPath: retryURL.path,
+                                                           diagnosticsPath: retryDiagnostics.path)
             try? FileManager.default.removeItem(at: outputURL)
             result = try await run(arguments: retryArguments, provider: provider, environment: environment, onLine: onLine)
+            try? FileManager.default.removeItem(at: retryDiagnostics)
             result.outputURL = retryURL
             for file in ["pro_category.tf", "pro_category_import.tf"] {
                 try? FileManager.default.removeItem(at: retryURL.appending(path: file))
@@ -197,7 +242,7 @@ actor JamformerRunner {
     /// The arguments of the retry with the `category` helper type, written
     /// to `outputPath`; pinned again by `run`, like every launch.
     nonisolated static func helperRetryArguments(_ arguments: [String], includeResources: [String],
-                                                 outputPath: String) -> [String] {
+                                                 outputPath: String, diagnosticsPath: String? = nil) -> [String] {
         var retry = arguments
         if let index = retry.firstIndex(of: "-include-resources"), retry.indices.contains(index + 1) {
             retry[index + 1] = (includeResources + ["category"]).joined(separator: " ")
@@ -205,12 +250,16 @@ actor JamformerRunner {
         if let index = retry.firstIndex(of: "-output"), retry.indices.contains(index + 1) {
             retry[index + 1] = outputPath
         }
+        if let diagnosticsPath, let index = retry.firstIndex(of: "-query-diagnostics"), retry.indices.contains(index + 1) {
+            retry[index + 1] = diagnosticsPath
+        }
         return retry
     }
 
     /// A launch's arguments and environment, pinned to the bundled plugin
     /// version of `provider` (as an argument and in the environment), with
-    /// only `HOME` and `PATH` added. Every launch but the type list needs
+    /// only `HOME`, `PATH` and `TMPDIR` (the app's own folder,
+    /// `toolTemporaryFolder`) added. Every launch but the type list needs
     /// Terraform and must name the app's own: without `-terraform-path`,
     /// jamformer (since 0.7.0) downloads the newest Terraform on every run.
     /// - Throws: `UnknownProvider` when the provider has no bundled version,
@@ -229,6 +278,7 @@ actor JamformerRunner {
         fullEnvironment["JAMFORMER_PROVIDER_VERSION"] = version
         fullEnvironment["HOME"] = NSHomeDirectory()
         fullEnvironment["PATH"] = "/usr/bin:/bin"
+        fullEnvironment["TMPDIR"] = toolTemporaryFolder.path
         return (arguments + ["-provider-version", version], fullEnvironment)
     }
 
@@ -240,6 +290,9 @@ actor JamformerRunner {
         onLine: (@Sendable (String) -> Void)? = nil
     ) async throws -> ExportResult {
         let launch = try Self.pinnedLaunch(arguments: arguments, environment: environment, provider: provider)
+        // jamformer's temporary files fail to be created in a folder that isn't there.
+        try? FileManager.default.createDirectory(at: Self.toolTemporaryFolder, withIntermediateDirectories: true,
+                                                 attributes: [.posixPermissions: 0o700])
         let process = try tools.process(.jamformer, executable: jamformerURL, arguments: launch.arguments,
                                         environment: launch.environment)
 

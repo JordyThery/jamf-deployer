@@ -139,3 +139,63 @@ nonisolated extension BlockCapture {
         return "\(type) “\(object.objectName)”"
     }
 }
+
+// MARK: Values Jamf hides in Blueprints
+
+nonisolated extension BlockCapture {
+    /// The rule a hidden Blueprint value's secret setting names.
+    static let maskedValueRule = "Hidden by Jamf"
+
+    /// A value Jamf returns hidden: four or more asterisks and nothing else
+    /// (Jamf's own mask is ten), as JTKit's `JamfPlatform.MaskedValues` reads it.
+    static func isMask(_ value: String) -> Bool {
+        value.count >= 4 && value.allSatisfy { $0 == "*" }
+    }
+
+    /// Blueprints return some values hidden (a Wi-Fi payload's `Password`,
+    /// the credentials of its EAP configuration), so a captured or cloned
+    /// Blueprint holds the asterisks instead. Jamf refuses them in a new
+    /// Blueprint, and jamfplatform 1.12.0 and later refuse them at plan time,
+    /// so each one becomes a secret setting of its own: Preview stops until
+    /// the real value is entered for the tenant. A mask inside a JSON string
+    /// (not a `jsonencode` value) can't be replaced and gets a warning.
+    static func planMaskedValueSettings(
+        fileTexts: [(name: String, text: String)],
+        taken: Set<String>,
+        namePrefixVariable: String = "${var.name_prefix}"
+    ) -> (fileTexts: [(name: String, text: String)], settings: [CapturedSecret], warnings: [String]) {
+        var usedKeys = taken
+        var settings: [CapturedSecret] = []
+        var warnings: [String] = []
+        let texts = fileTexts.map { entry -> (name: String, text: String) in
+            guard entry.text.contains("resource \"\(PluginRefusals.blueprintType)\""), entry.text.contains("****") else { return entry }
+            let blocks = ExportedObjectInventory.topLevelBlocks(in: entry.text)
+            var changed = false
+            let rebuilt = blocks.map { block -> String in
+                guard block.hasPrefix("resource \"\(PluginRefusals.blueprintType)\""), block.contains("****") else { return block }
+                let name = PluginRefusals.objectName(in: block).replacingOccurrences(of: namePrefixVariable, with: "")
+                var result = ""
+                var rest = Substring(block)
+                // `Key = "**********"` or `"Key" = "**********"`, in jsonencode() or a map.
+                while let match = rest.firstMatch(of: /(?:"([^"\\\n]+)"|([A-Za-z0-9_.\-]+))(\s*[=:]\s*)"(\*{4,})"/) {
+                    let settingKey = String(match.1 ?? match.2 ?? "value")
+                    let key = uniqueSecretKey(for: "\(name) \(settingKey)", taken: &usedKeys)
+                    settings.append(CapturedSecret(
+                        key: key, title: "“\(settingKey)” in Blueprint “\(name)”",
+                        objectDescription: "Blueprint “\(name)”", rule: maskedValueRule))
+                    let keyText = match.output.0.dropLast(match.4.count + 2)
+                    result += rest[..<match.range.lowerBound] + keyText + "var.\(key)"
+                    rest = rest[match.range.upperBound...]
+                    changed = true
+                }
+                result += rest
+                if result.range(of: #"\\"\*{4,}\\""#, options: .regularExpression) != nil {
+                    warnings.append("Blueprint “\(name)” keeps a value Jamf hides (asterisks) that couldn’t be turned into a secret setting. Replace the asterisks with the real value in the block before deploying it.")
+                }
+                return result
+            }
+            return changed ? (entry.name, rebuilt.joined(separator: "\n\n") + "\n") : entry
+        }
+        return (texts, settings, warnings)
+    }
+}

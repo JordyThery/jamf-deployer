@@ -49,7 +49,7 @@ nonisolated enum ExistingObjectService {
     /// Smart and static mobile device groups, by Jamf Pro ID.
     static func mobileDeviceGroups(tenant: Tenant, activityLog: ActivityLog?) async throws -> [ComputerGroup] {
         let client = try client(for: tenant, activityLog: activityLog)
-        let items = try await client.getDecoded([MobileGroupItem].self, path: "/pro/v1/mobile-device-groups",
+        let items = try await client.getDecoded([MobileGroupItem].self, path: "/pro/v2/mobile-device-groups",
                                              privileges: [.readSmartMobileDeviceGroups, .readStaticMobileDeviceGroups])
         return items
             .map { ComputerGroup(ref: ExistingObjectRef(id: String($0.id), name: $0.name), isSmart: $0.isSmartGroup) }
@@ -59,7 +59,10 @@ nonisolated enum ExistingObjectService {
     /// Jamf Pro categories.
     static func categories(tenant: Tenant, activityLog: ActivityLog?) async throws -> [ExistingObjectRef] {
         let client = try client(for: tenant, activityLog: activityLog)
-        return try await client.allPages("/pro/v1/categories", as: Item.self, pageSize: 200, privileges: [.readCategories])
+        // Over the Platform API the list needs self-service:read too; a refusal names both.
+        return try await client.allPages(PreflightService.categoriesPath, as: Item.self, pageSize: 200,
+                                         privileges: [.readCategories],
+                                         permissions: JamfPlatform.Permission.categoriesListReads)
             .map { ExistingObjectRef(id: $0.id, name: $0.name) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }

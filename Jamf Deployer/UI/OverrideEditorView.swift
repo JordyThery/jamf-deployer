@@ -201,7 +201,7 @@ struct OverrideEditorView: View {
     private var filteredTypes: [ProviderSchemaCatalog.ResourceType] {
         // Only types the tenant's connection can manage.
         let all = (catalog?.resourceTypes ?? []).filter { type in
-            type.isFormEditable && (type.name.hasPrefix("jamfpro_") == tenant.isJamfPro)
+            type.isOfferedAsCustomObject && (type.name.hasPrefix("jamfpro_") == tenant.isJamfPro)
         }
         guard !searchText.isEmpty else { return all }
         return all.filter { $0.name.localizedCaseInsensitiveContains(searchText) }

@@ -209,6 +209,8 @@ struct ConnectTenantWizard: View {
     /// The Platform permissions the wizard lists; the README test reads it.
     static let requiredPermissions = [
         "categories:read",
+        // listing categories over the Platform API needs it too (JTKit's categoriesListReads)
+        "self-service:read",
         "scripts:read",
         "device-enrollment-program-instances:read",
         "volume-purchasing-locations:read",

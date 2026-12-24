@@ -1513,6 +1513,11 @@ final class TenantDeployService {
             else {
                 throw DeployError.missingSecretSetting(block: parts[0], setting: parts[1])
             }
+            // The asterisks Jamf shows for a hidden Blueprint value aren't
+            // the value: Jamf refuses them in a new Blueprint.
+            if JamfPlatform.MaskedValues.isMask(value) {
+                throw DeployError.maskedSecretSetting(block: parts[0], setting: parts[1])
+            }
             environment["TF_VAR_\(variableName)"] = value
         }
         for name in adoptedSensitiveVariables(for: tenant) {
@@ -2775,6 +2780,7 @@ final class TenantDeployService {
         case missingTeamPassphrase
         case noTeamSpace
         case missingSecretSetting(block: String, setting: String)
+        case maskedSecretSetting(block: String, setting: String)
         case missingAdoptedSecret(String)
         case previewInProgress
         case tenantBusy
@@ -2812,6 +2818,8 @@ final class TenantDeployService {
                 "Team Mode is on, but this Mac has no team space connected. Check Settings › Team."
             case .missingSecretSetting(let block, let setting):
                 "The “\(block)” block needs its “\(setting)” secret on this Mac. Enter it in the block’s settings — secrets stay in each engineer’s Keychain."
+            case .maskedSecretSetting(let block, let setting):
+                "The “\(block)” block’s “\(setting)” secret holds only asterisks: that’s how Jamf shows a hidden value, such as a Wi-Fi password in a Blueprint. Enter the real value in the block’s settings, then preview again."
             case .missingAdoptedSecret(let name):
                 "The adopted configuration needs the secret setting “\(AdoptedSecretSettings.title(name))”, which is kept in the Keychain of the Mac that adopted it. Enter it on this Mac in the tenant’s Overview, under Adopted secret settings."
             case .previewInProgress:

@@ -237,16 +237,23 @@ actor JamfPlatformClient {
     /// Every item of a Jamf Pro list, with JTKit's page reader: an answer
     /// without `results` is an error, not an empty list, and a list that
     /// never ends stops after 1,000 pages with an error.
+    /// `permissions`: the Jamf Account permissions a refusal over the
+    /// Platform API names, when the list needs more than one (JTKit's
+    /// `naming(permissions:)`); a direct connection's errors are unchanged.
     func allPages<Item: Sendable>(
         _ path: String,
         query: [URLQueryItem] = [],
         pageSize: Int = 100,
         privileges: [JamfPro.Privilege],
+        permissions: [String] = [],
         item: @escaping @Sendable (LosslessJSON) -> Item?
     ) async throws -> [Item] {
         try checkInstanceURL()
-        return try await platform.get().allPages(Self.encodedPath(path), query: query, pageSize: pageSize,
-                                                       privileges: privileges, item: item)
+        let client = try platform.get()
+        return try await client.naming(permissions: permissions) {
+            try await client.allPages(Self.encodedPath(path), query: query, pageSize: pageSize,
+                                      privileges: privileges, item: item)
+        }
     }
 
     /// `allPages`, each result decoded as `Item`; a result that can't be
@@ -256,9 +263,12 @@ actor JamfPlatformClient {
         as type: Item.Type,
         query: [URLQueryItem] = [],
         pageSize: Int = 100,
-        privileges: [JamfPro.Privilege]
+        privileges: [JamfPro.Privilege],
+        permissions: [String] = []
     ) async throws -> [Item] {
-        try await allPages(path, query: query, pageSize: pageSize, privileges: privileges) { Self.decoded(type, $0) }
+        try await allPages(path, query: query, pageSize: pageSize, privileges: privileges, permissions: permissions) {
+            Self.decoded(type, $0)
+        }
     }
 
     /// `page`, each result decoded as `Item`.
@@ -344,9 +354,18 @@ actor JamfPlatformClient {
         let server: JamfPlatform.Server
         let signIn: SignInMethod
 
+        /// The missing checks; over the Platform API a check whose read
+        /// needs two permissions (listing categories) names both.
+        var missing: [JamfPlatform.PermissionCheck] {
+            server == .jamfPro ? problem.missing : problem.missing.flatMap(PreflightService.platformChecks)
+        }
+
         var errorDescription: String? {
             guard !problem.missing.isEmpty else { return "Signed in, but not every permission could be checked." }
-            guard server == .jamfPro else { return problem.errorDescription }
+            guard server == .jamfPro else {
+                let names = missing.map(\.permission)
+                return "Signed in, but the API integration is missing \(names.count == 1 ? "a permission" : "permissions"): \(names.joined(separator: ", "))."
+            }
             let account = signIn == .usernamePassword ? "the user account" : "the API client"
             return problem.missing.count == 1
                 ? "Signed in, but \(account) is missing a privilege."
@@ -354,7 +373,7 @@ actor JamfPlatformClient {
         }
 
         var failureReason: String? {
-            let hint = JamfPlatform.PermissionCheck.hint(for: problem.missing, on: server, signIn: signIn)
+            let hint = JamfPlatform.PermissionCheck.hint(for: missing, on: server, signIn: signIn)
             let lines = [hint].compactMap { $0 }
                 + problem.unchecked.map { "\($0.check.name) couldn’t be checked: \($0.reason)" }
             return lines.joined(separator: "\n")

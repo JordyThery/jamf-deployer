@@ -66,19 +66,19 @@ Jamf Deployer works only with the permissions you give it: on the Jamf Platform 
 
 | Permission | Needed for | Endpoint |
 |---|---|---|
-| Categories — Read (`categories:read`) | **Required.** Connecting and Test Connection; existing categories in block settings | `GET pro/v1/categories` |
+| Categories — Read (`categories:read`) and Self Service configuration — Read (`self-service:read`) | **Required.** Connecting and Test Connection; existing categories in block settings and the app pickers. Listing categories over the Jamf Platform API needs both; Self Service read also shows the Day 0 branding status | `GET pro/v1/categories`, `GET pro/v1/self-service/branding/macos` |
 | Scripts — Read (`scripts:read`) | **Required.** Connecting and Test Connection; spotting existing configuration | `GET pro/v1/scripts` |
 | Automated Device Enrollment connection — Read (`device-enrollment-program-instances:read`) | **Required.** Connecting and Test Connection; ADE token expiry, Day 0 status and public key | `GET pro/v1/device-enrollments` |
 | Volume purchasing — Read (`volume-purchasing-locations:read`) | **Required.** Connecting and Test Connection; Apps and Books token expiry, App Store blocks and pickers | `GET pro/v1/volume-purchasing-locations` |
 | Apps — Read (`applications:read`) | Optional. Cloud Services Connection check, App Catalog list, app blocks | `GET pro/v1/app-installers/titles` |
 | Apps — Create, Update, Delete (`applications:create`, `applications:update`, `applications:delete`) | Optional. Deploying the App Catalog and App Store blocks | `POST pro/v1/app-installers/deployments`, `POST proclassic/macapplications/…` |
-| Device groups — Read (`device-groups:read`) | Optional. Picking existing groups; the App Catalog block | `GET pro/v1/computer-groups`, `GET pro/v1/mobile-device-groups` |
+| Device groups — Read (`device-groups:read`) | Optional. Picking existing groups; the App Catalog block | `GET pro/v1/computer-groups`, `GET pro/v2/mobile-device-groups` |
 | UEM Connect configuration — Create, Read, Update, Delete (`uem-connect:create`, `uem-connect:read`, `uem-connect:update`, `uem-connect:delete`) | Optional. The Security Cloud block (Read alone with an existing connection) | `POST …/uem-connect` |
 | Activation profiles — Create, Read, Update, Delete (`activation-profiles:create`, `activation-profiles:read`, `activation-profiles:update`, `activation-profiles:delete`) | Optional. The Security Cloud block | `POST …/activation-profiles` |
 | M2M tenant ID — Read (`m2m:read`) | Optional. The Security Cloud block | `GET pro/v1/m2m/tenant-id` |
 | Jamf Cloud Distribution Service files — Create (`jamf-cloud-distribution-service-files:create`) | Optional. Captured blocks that upload a package | `POST pro/v1/jcds/files` |
 | Jamf Pro server URL — Read (`jss-url:read`) | Optional. Day 0 links into Jamf Pro | `GET pro/v1/jamf-pro-server-url` |
-| Self Service configuration — Read, Create (`self-service:read`, `self-service:create`) | Optional. Day 0 Self Service branding status, and setting it up | `GET pro/v1/self-service/branding/macos`, `POST …/branding/macos` |
+| Self Service configuration — Create (`self-service:create`) | Optional. Day 0 Self Service branding setup | `POST pro/v1/self-service/branding/macos` |
 | Single Sign-On — Read (`sso-settings:read`) | Optional. Day 0 single sign-on status | `GET pro/v3/sso` |
 | Jamf Protect deployment — Read, Update (`jamf-protect-deployments:read`, `jamf-protect-deployments:update`) | Optional. Day 0 Jamf Protect link status and registration | `GET pro/v1/jamf-protect`, `POST …/jamf-protect/register` |
 | Automated Device Enrollment connection — Create (`device-enrollment-program-instances:create`) | Optional. Day 0 ADE token upload | `POST pro/v1/device-enrollments/upload-token` |
@@ -93,7 +93,7 @@ Jamf Deployer works only with the permissions you give it: on the Jamf Platform 
 | Read Device Enrollment Program Instances | **Required.** Connecting and Test Connection; ADE token expiry, Day 0 status and public key | `GET api/v1/device-enrollments` |
 | Read Volume Purchasing Locations | **Required.** Connecting and Test Connection; Apps and Books token expiry | `GET api/v1/volume-purchasing-locations` |
 | Read Smart Computer Groups, Read Static Computer Groups | Optional. Picking existing computer groups; the App Catalog block | `GET api/v1/computer-groups` |
-| Read Smart Mobile Device Groups, Read Static Mobile Device Groups | Optional. Picking existing mobile device groups | `GET api/v1/mobile-device-groups` |
+| Read Smart Mobile Device Groups, Read Static Mobile Device Groups | Optional. Picking existing mobile device groups | `GET api/v2/mobile-device-groups` |
 | Create Mac Applications, Read Mac Applications, Update Mac Applications, Delete Mac Applications | Optional. The App Catalog block | `POST api/v1/app-installers/deployments` |
 | Read JSS URL | Optional. Day 0 links into Jamf Pro | `GET api/v1/jamf-pro-server-url` |
 | Read Self Service Branding Configuration, Create Self Service Branding Configuration | Optional. Day 0 Self Service branding status, and setting it up | `GET api/v1/self-service/branding/macos`, `POST …/branding/macos` |

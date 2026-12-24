@@ -16,10 +16,10 @@ and fix the integration’s permissions later.
 | Used for | Privileges |
 | --- | --- |
 | Connection check, Jamf Pro version | Read access to the Jamf Pro API (version endpoint) |
-| Preflight and Test Connection | `categories:read`, `scripts:read`, `device-enrollment-program-instances:read`, `volume-purchasing-locations:read` |
+| Preflight and Test Connection | `categories:read` and `self-service:read` (the Platform API lists categories only with both), `scripts:read`, `device-enrollment-program-instances:read`, `volume-purchasing-locations:read` |
 | Cloud Services Connection check, App Catalog list (optional) | `applications:read`; without it the preflight shows the connection as not established |
 | Picking existing groups (optional) | `device-groups:read` |
-| Day 0 status (optional) | `jss-url:read` (links into Jamf Pro), `self-service:read` (branding), `sso-settings:read`, `jamf-protect-deployments:read`; the ADE and Apps and Books rows use the preflight’s reads. Rows without access show as unknown. |
+| Day 0 status (optional) | `jss-url:read` (links into Jamf Pro), `sso-settings:read`, `jamf-protect-deployments:read`; branding uses the preflight’s `self-service:read`, and the ADE and Apps and Books rows its other reads. Rows without access show as unknown. |
 
 ### Per building block
 
@@ -37,12 +37,12 @@ Blocks built into the app:
 | Security Cloud | `uem-connect`, `activation-profiles` (create/read/update/delete), `m2m:read`; `uem-connect:read` is enough with *Use the existing connection* |
 | Jamf Protect Baseline | none on the Platform client — see the Protect client below |
 
-Blocks in the [demo catalog](https://github.com/JordyThery/jamf-deployer-catalog) (release 1.2.0, with the Mac Preferences and Privacy correction from its main branch); a catalog you publish lists its own in each block:
+Blocks in the [demo catalog](https://github.com/JordyThery/jamf-deployer-catalog) (release 1.2.1); a catalog you publish lists its own in each block:
 
 | Block | Privileges |
 | --- | --- |
-| Categories | `categories` (create/read/update/delete) |
-| Check-in & Inventory | `computer-check-in`, `computer-inventory-collection-settings` (read/update) |
+| Categories | `categories` (create/read/update/delete), `self-service:read` (the name check lists categories) |
+| Check-in & Inventory | `computer-check-in`, `computer-inventory-collection-settings`, `policies` (read/update; network state change triggers are kept in Jamf’s policy properties) |
 | Common Apps | `applications` (create/read/update/delete) |
 | Compliance — CIS Level 1 | `compliance-benchmarks` (create/read/update/delete), `device-groups:read` |
 | Device Groups | `device-groups` (create/read/update/delete) |
@@ -52,7 +52,7 @@ Blocks in the [demo catalog](https://github.com/JordyThery/jamf-deployer-catalog
 | FileVault Key Management, Mac Maintenance, Mac Provisioning | `scripts`, `policies` (create/read/update/delete) |
 | Fleet Foundation | `categories`, `device-groups`, `extension-attributes`, `self-service` (create/read/update/delete) |
 | Local Admin Password Rotation | `local-admin-passwords` (read/update) |
-| Mac Preferences and Privacy | `configuration-profiles` (create/read/update/delete), `jamf-connect-deployments` (read/update)¹ |
+| Mac Preferences and Privacy | `configuration-profiles` (create/read/update/delete), `jamf-connect-deployments` (read/update) |
 | Mac Security, macOS Update Profiles, iPad and iPhone Restrictions | `configuration-profiles` (create/read/update/delete) |
 | macOS Version Groups, Mobile Device Groups | `device-groups` (create/read/update/delete) |
 | Microsoft Apps | `applications`, `configuration-profiles`, `restricted-software` (create/read/update/delete) |
@@ -64,11 +64,11 @@ Blocks in the [demo catalog](https://github.com/JordyThery/jamf-deployer-catalog
 | Self Service App | `self-service` (read/update) |
 | Software Updates | `blueprints` (create/read/update/delete/deploy), `device-groups:read` |
 
-¹ Release 1.2.0 of the demo catalog also lists create and delete for Jamf Connect deployments, and the app shows them in the block’s details. Jamf Account doesn’t offer them: read and update are all the block needs.
 
 Picking an existing group or category in a block’s settings lists them
 with `device-groups:read` (computer groups, or mobile device groups for
-iPad and iPhone blocks) and `categories:read`. The App Store pickers read the
+iPad and iPhone blocks), and `categories:read` with `self-service:read`.
+The picker names both when the Platform API refuses the list. The App Store pickers read the
 tenant’s Apps and Books locations and their licensed content with
 `volume-purchasing-locations:read`.
 
@@ -77,14 +77,17 @@ own object types, plus read access for the lookups capture adds: the
 Automated Device Enrollment instance, Jamf’s built-in groups and the Apps
 and Books location. A captured block that uploads a package file to a
 tenant on Jamf Cloud also needs `jamf-cloud-distribution-service-files:create`:
-the file goes straight to Jamf Cloud’s storage.
+the file goes straight to Jamf Cloud’s storage. Captured categories add
+`self-service:read`, and captured check-in settings `policies:read` and
+`policies:update`: their network state change triggers are kept in Jamf’s
+policy properties.
 
 ### Per feature
 
 | Feature | Needs |
 | --- | --- |
 | **Export / capture blocks** | Read privileges for the object types you export — nothing is ever written during an export |
-| **Adopt** | Read during discovery; the adopted objects’ own create/read/update/delete on first deploy |
+| **Adopt** | Read during discovery; the adopted objects’ own create/read/update/delete on first deploy. Adopted check-in settings also need `policies:read`, and `policies:update` to deploy them |
 | **Check for changes (drift)** | The read half of the deployed blocks’ privileges |
 | **Day 0: ADE public key download** | `device-enrollment-program-instances:read` |
 | **Day 0: ADE token upload** | `device-enrollment-program-instances:create` |

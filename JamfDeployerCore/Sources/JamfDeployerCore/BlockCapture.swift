@@ -191,6 +191,19 @@ public nonisolated enum BlockCapture {
         }
     }
 
+    /// The check-in settings, whose `allow_network_state_change_triggers`
+    /// jamfplatform 1.12.0 and later keep in Jamf's policy properties.
+    public static let checkInSettingsType = "jamfplatform_pro_computer_check_in_settings"
+    /// What those settings need besides their own (jamfplatform 1.12.0).
+    public static let checkInPolicyPermissions = ["policies:read", "policies:update"]
+
+    /// Permissions jamformer records for a type that the type only reads:
+    /// listing categories, which the plugin does for its name check, needs
+    /// `self-service:read` over the Platform API.
+    static let readOnlyCapabilities: [String: Set<String>] = [
+        "jamfplatform_pro_category": ["self-service"],
+    ]
+
     /// What a package upload to a Jamf Cloud tenant needs (jamfplatform 1.7.2).
     public static let jamfCloudUploadPermission = "jamf-cloud-distribution-service-files:create"
 
@@ -248,6 +261,15 @@ public nonisolated enum BlockCapture {
         }
         // Resources the transforms below leave out must not count as local,
         // or references in files processed earlier would miss their rewrite.
+        var refusedAddresses: Set<String> = []
+        if let sourceFiles = try? fileManager.contentsOfDirectory(at: request.sourceDirectory, includingPropertiesForKeys: nil) {
+            for file in sourceFiles where file.lastPathComponent.hasSuffix(".tf")
+                && !file.lastPathComponent.hasSuffix("_import.tf") {
+                guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
+                refusedAddresses.formUnion(PluginRefusals.cleaned(text).leftOut)
+            }
+        }
+        localAddresses.subtract(refusedAddresses)
         localAddresses = localAddresses.filter { address in
             let type = String(address.split(separator: ".").first ?? "")
             if Self.unportableTypes.keys.contains(type) { return false }
@@ -310,6 +332,13 @@ public nonisolated enum BlockCapture {
                 text = kept.isEmpty ? "" : kept.joined(separator: "\n\n") + "\n"
                 warnings.append("Left out \(dropped) object\(dropped == 1 ? "" : "s") from \(name): \(reason).")
             }
+
+            // What jamfplatform 1.12.0 and later refuse: Blueprints without
+            // steps and signed profiles are left out, a policy's Disable
+            // FileVault account action and an empty pop-up list go.
+            let refusals = PluginRefusals.cleaned(text)
+            text = refusals.text
+            warnings += refusals.notes
 
             // Objects Jamf derives from other objects are left out too:
             // built-in device groups exist in every tenant (references
@@ -683,6 +712,11 @@ public nonisolated enum BlockCapture {
         fileTexts = secretPlan.fileTexts
         warnings += secretPlan.warnings
         var secretSettings = secretPlan.settings
+        // Values Jamf hides in Blueprints become secret settings of their own.
+        let masked = planMaskedValueSettings(fileTexts: fileTexts, taken: Set(secretSettings.map(\.key)))
+        fileTexts = masked.fileTexts
+        warnings += masked.warnings
+        secretSettings += masked.settings
 
         // 1c. Write the files and count what survived.
         for (name, text) in fileTexts {
@@ -1078,6 +1112,11 @@ public nonisolated enum BlockCapture {
                 let actions = singletonTypes.contains(type) ? ["read", "update"] : ["create", "read", "update", "delete"]
                 for capability in byType[type] ?? [] {
                     let name = capability.split(separator: ":").first.map(String.init) ?? capability
+                    // A permission a type only reads alongside its own stays a read.
+                    if Self.readOnlyCapabilities[type]?.contains(name) == true {
+                        set.insert("\(name):read")
+                        continue
+                    }
                     for action in actions { set.insert("\(name):\(action)") }
                 }
             }
@@ -1091,6 +1130,11 @@ public nonisolated enum BlockCapture {
         if vppReferenced { lookups.append("volume-purchasing-locations:read") }
         // jamfplatform 1.7.2 uploads a package's file straight to Jamf Cloud's storage.
         if terraformTypes.contains("jamfplatform_pro_package") { lookups.append(Self.jamfCloudUploadPermission) }
+        // jamfplatform 1.12.0 reads and writes the check-in settings'
+        // network state change triggers in Jamf's policy properties.
+        if terraformTypes.contains(Self.checkInSettingsType) { lookups += Self.checkInPolicyPermissions }
+        // The category name check lists categories (also in an export that didn't record it).
+        if terraformTypes.contains("jamfplatform_pro_category") { lookups.append("self-service:read") }
         permissions = Array(Set(permissions + lookups)).sorted()
         if !recordedAny {
             warnings.append("No PERMISSIONS.md found in the export — the block lists no permissions.")

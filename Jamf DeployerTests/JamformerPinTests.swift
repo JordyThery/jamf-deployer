@@ -85,7 +85,7 @@ struct JamformerPinTests {
         }
     }
 
-    @Test("A launch is pinned, and adds only HOME and PATH", arguments: [0, 1, 2])
+    @Test("A launch is pinned, and adds only HOME, PATH and the app's own TMPDIR", arguments: [0, 1, 2])
     func pinnedLaunchAddsThePin(providerIndex: Int) throws {
         let (provider, version) = Self.providers[providerIndex]
         let arguments = ["-provider", provider, "-terraform-path", "/usr/bin/false"]
@@ -93,8 +93,9 @@ struct JamformerPinTests {
                                                       environment: ["JAMF_URL": "https://pin.example.invalid"],
                                                       provider: provider)
         #expect(launch.arguments == arguments + ["-provider-version", version])
-        #expect(Set(launch.environment.keys) == ["JAMF_URL", "JAMFORMER_PROVIDER_VERSION", "HOME", "PATH"])
+        #expect(Set(launch.environment.keys) == ["JAMF_URL", "JAMFORMER_PROVIDER_VERSION", "HOME", "PATH", "TMPDIR"])
         #expect(launch.environment["JAMFORMER_PROVIDER_VERSION"] == version)
+        #expect(launch.environment["TMPDIR"] == JamformerRunner.toolTemporaryFolder.path)
         #expect(throws: JamformerRunner.UnknownProvider.self) {
             _ = try JamformerRunner.pinnedLaunch(arguments: [], environment: [:], provider: "jamfnew")
         }
@@ -103,15 +104,99 @@ struct JamformerPinTests {
     @Test("The helper-type retry keeps every argument and is pinned like the first run")
     func helperRetryIsPinned() throws {
         let first = ["-skip-update-check", "-provider", "jamfplatform", "-include-resources", "macos_configuration_profile",
-                     "-terraform-path", "/usr/bin/false", "-output", "/tmp/first"]
+                     "-terraform-path", "/usr/bin/false", "-output", "/tmp/first",
+                     "-query-diagnostics", "/tmp/first-query-diagnostics.ndjson"]
         let retry = JamformerRunner.helperRetryArguments(first, includeResources: ["macos_configuration_profile"],
-                                                         outputPath: "/tmp/retry")
+                                                         outputPath: "/tmp/retry",
+                                                         diagnosticsPath: "/tmp/retry-query-diagnostics.ndjson")
         #expect(retry == ["-skip-update-check", "-provider", "jamfplatform",
                           "-include-resources", "macos_configuration_profile category",
-                          "-terraform-path", "/usr/bin/false", "-output", "/tmp/retry"])
+                          "-terraform-path", "/usr/bin/false", "-output", "/tmp/retry",
+                          "-query-diagnostics", "/tmp/retry-query-diagnostics.ndjson"])
         let launch = try JamformerRunner.pinnedLaunch(arguments: retry, environment: [:], provider: "jamfplatform")
         #expect(launch.arguments.filter { $0 == "-provider-version" }.count == 1)
         #expect(launch.arguments.last == EngineInfo.jamfPlatformProviderVersion)
+    }
+}
+
+// Since 0.8.0, jamformer writes the query's event stream to the temporary
+// folder (not to query_events.json in the output folder); the app reads
+// "No resources to query" from the -query-diagnostics file it names itself.
+
+@Suite("jamformer's query diagnostics")
+struct JamformerQueryDiagnosticsTests {
+    /// What Terraform 1.17.3 writes for a selection with nothing to search
+    /// (recorded 2026-12-24); jamformer's diagnostics keep `diagnostic` events.
+    static let noResources = """
+        {"@level":"info","@message":"Terraform 1.17.3","@module":"terraform.ui","terraform":"1.17.3","type":"version","ui":"1.3"}
+        {"@level":"error","@message":"Error: No resources to query","@module":"terraform.ui","diagnostic":{"severity":"error","summary":"No resources to query","detail":"The configuration does not contain any resources that can be queried."},"type":"diagnostic"}
+        """
+
+    @Test("A settings-only selection that found nothing to search is retried with the helper type")
+    func settingsOnlyIsRetried() {
+        #expect(JamformerRunner.needsHelperRetry(exitCode: 1, provider: "jamfplatform",
+                                                 includeResources: ["computer_check_in_settings"],
+                                                 diagnostics: Self.noResources))
+    }
+
+    @Test("No retry after success, for other plugins, with the helper already selected, or without the message")
+    func otherRunsAreNotRetried() {
+        let settings = ["computer_check_in_settings"]
+        #expect(!JamformerRunner.needsHelperRetry(exitCode: 0, provider: "jamfplatform", includeResources: settings,
+                                                  diagnostics: Self.noResources))
+        #expect(!JamformerRunner.needsHelperRetry(exitCode: 1, provider: "jamfpro", includeResources: settings,
+                                                  diagnostics: Self.noResources))
+        #expect(!JamformerRunner.needsHelperRetry(exitCode: 1, provider: "jamfplatform",
+                                                  includeResources: settings + ["category"], diagnostics: Self.noResources))
+        #expect(!JamformerRunner.needsHelperRetry(exitCode: 1, provider: "jamfplatform", includeResources: settings,
+                                                  diagnostics: nil))
+        let other = #"{"@level":"error","@message":"Error: Unauthorized","diagnostic":{"summary":"Unauthorized"},"type":"diagnostic"}"#
+        #expect(!JamformerRunner.needsHelperRetry(exitCode: 1, provider: "jamfplatform", includeResources: settings,
+                                                  diagnostics: other))
+    }
+
+    @Test("Every export names a diagnostics file of its own, next to its output folder", arguments: ["jamfplatform", "jamfpro"])
+    func exportNamesItsDiagnostics(provider: String) async throws {
+        let launches = Launches()
+        let runner = JamformerRunner(tools: .trapRecording { launches.record($0) })
+        var tenant = Tenant(name: "Pin", region: .us, clientID: "client", environmentID: "env", isProduction: false)
+        if provider == "jamfpro" {
+            tenant.connection = .jamfPro
+            tenant.jamfProURL = "https://pin.example.invalid"
+        }
+        await #expect(throws: ToolDoorway.Refused.self) {
+            _ = try await runner.export(tenant: tenant, clientSecret: "fake-secret", provider: provider,
+                                        includeResources: ["computer_check_in_settings"], includePackageFiles: false,
+                                        terraformPath: "/fake/terraform")
+        }
+        let launch = try #require(launches.all.first)
+        let output = try #require(launch.arguments.firstIndex(of: "-output").map { launch.arguments[$0 + 1] })
+        let diagnostics = try #require(launch.arguments.firstIndex(of: "-query-diagnostics").map { launch.arguments[$0 + 1] })
+        #expect(diagnostics == JamformerRunner.diagnosticsURL(for: URL(filePath: output)).path)
+        #expect(!diagnostics.hasPrefix(output + "/"), "inside the output folder, the diagnostics would be captured")
+        #expect(URL(filePath: diagnostics).lastPathComponent.hasPrefix("jamf-deployer-export-"))
+    }
+
+    @Test("At launch, query event files left behind are removed; recent exports and other files stay")
+    func leftoversAreRemoved() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory.appending(path: "jd-cleanup-\(UUID().uuidString)")
+        let tools = root.appending(path: "jamf-deployer-jamformer")
+        try fileManager.createDirectory(at: tools, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: root) }
+        let events = tools.appending(path: "jamformer-query-events-123.json")
+        let unrelated = tools.appending(path: "terraform-plugin-cache")
+        let recentExport = root.appending(path: "jamf-deployer-export-recent")
+        let oldExport = root.appending(path: "jamf-deployer-export-old")
+        for file in [events, unrelated, recentExport, oldExport] { try Data("x".utf8).write(to: file) }
+        try fileManager.setAttributes([.modificationDate: Date.now.addingTimeInterval(-2 * 86_400)], ofItemAtPath: oldExport.path)
+
+        JamformerRunner.removeStaleExports(in: root, toolFolder: tools)
+
+        #expect(!fileManager.fileExists(atPath: events.path))
+        #expect(!fileManager.fileExists(atPath: oldExport.path))
+        #expect(fileManager.fileExists(atPath: recentExport.path))
+        #expect(fileManager.fileExists(atPath: unrelated.path))
     }
 }
 
@@ -130,7 +215,7 @@ struct JamformerTerraformTests {
             tenant.connection = .jamfPro
             tenant.jamfProURL = "https://pin.example.invalid"
         }
-        let terraform = "/fake/Application Support/terraform/1.16.6/terraform"
+        let terraform = "/fake/Application Support/terraform/1.17.3/terraform"
         await #expect(throws: ToolDoorway.Refused.self) {
             _ = try await runner.export(tenant: tenant, clientSecret: "fake-secret", provider: provider,
                                         includeResources: ["policy"], includePackageFiles: false,

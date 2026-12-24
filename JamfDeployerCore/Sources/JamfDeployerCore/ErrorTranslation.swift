@@ -184,6 +184,28 @@ public nonisolated enum ErrorTranslation {
             "Get the app for the tenant’s location in Apple Business or Apple School Manager (free apps too), wait for Jamf to sync the licenses, then preview again."
         ),
         (
+            // jamfplatform 1.12.0's plan-time refusal of characters above
+            // U+FFFF, which Jamf Pro stores as "�".
+            "Character not supported by Jamf Pro",
+            "A name or value holds a character Jamf Pro can’t store, such as an emoji.",
+            "Jamf Pro would replace each one with “�”. Remove the emoji from the object’s name, description or other text (the technical details name the field and the character), then preview again."
+        ),
+        (
+            // jamfplatform 1.12.0's plan-time refusal of the asterisks Jamf
+            // returns for a hidden Blueprint value. It checks only a
+            // Blueprint that is new or whose steps change.
+            "Legacy payload setting holds a redacted value",
+            "A Blueprint holds a value Jamf hides, such as a Wi-Fi password, and changing its steps needs the real value.",
+            "Jamf shows hidden values as asterisks and never exports them. For an adopted Blueprint, make the change in Jamf and keep it with Check for Changes, or capture the Blueprint as a block, which asks for the real value as a secret setting. For a block, enter the real value in the block’s settings. Then preview again."
+        ),
+        (
+            // jamfplatform 1.12.0's plan-time refusal of device-based
+            // licenses without an Apps and Books location.
+            "Volume purchasing location required",
+            "A Mac App Store app assigns device-based licenses, but has no Apps and Books location.",
+            "Jamf Pro assigns licenses only from a location. In the app’s block, choose the tenant’s Apps and Books location, or turn off device-based licenses (set assign_vpp_device_based_licenses to false). Then preview again."
+        ),
+        (
             "Missing required argument",
             "A building block is missing a required setting.",
             "Open the block’s settings and fill in the highlighted fields."

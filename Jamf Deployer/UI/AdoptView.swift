@@ -498,13 +498,18 @@ struct AdoptView: View {
             let located = AdoptSecrets.locate(in: exportURL, jamformerFindings: jamformerFindings,
                                               selected: selectedObjects, notSecret: notSecret)
             let unlocatable = Set(located.notLocated.compactMap(\.address))
+            // What jamfplatform refuses at plan time (a Blueprint without
+            // steps, a signed profile) can't be adopted.
+            let refused = PluginRefusals.objectsLeftOut(in: exportURL)
             let selection = ExportedObjectInventory.adoptableSelection(
-                directory: exportURL, kept: selectedObjects.subtracting(unlocatable), alreadyManaged: alreadyAdopted,
-                unavailable: unmanageableAddresses.union(blockManaged).union(unlocatable))
+                directory: exportURL, kept: selectedObjects.subtracting(unlocatable).subtracting(refused.keys),
+                alreadyManaged: alreadyAdopted,
+                unavailable: unmanageableAddresses.union(blockManaged).union(unlocatable).union(refused.keys))
             let kept = selection.kept
             let leftOutNames = objects.filter { selection.leftOut.contains($0.address) }.map(\.displayName).sorted()
             let unlocatableNames = objects.filter { unlocatable.contains($0.address) }.map(\.displayName).sorted()
-            let notes = [
+            let refusedNotes = refused.filter { selectedObjects.contains($0.key) }.sorted { $0.key < $1.key }.map(\.value)
+            let notes = refusedNotes + [
                 unlocatableNames.isEmpty ? nil
                     : "Not staged — a possible secret couldn’t be moved to the Keychain: \(unlocatableNames.joined(separator: ", ")). Mark it as not a secret to adopt it as it is.",
                 leftOutNames.isEmpty ? nil
@@ -522,6 +527,7 @@ struct AdoptView: View {
             try ExportedObjectInventory.protectOmittedSections(directory: exportURL)
             // Settings Jamf Pro 11.34 retired: left out when off, noted when on.
             let retiredNotes = try RetiredSettings.clean(directory: exportURL)
+                + PluginRefusals.cleanSettings(directory: exportURL)
             if !retiredNotes.isEmpty {
                 stagingNote = ([stagingNote].compactMap(\.self) + retiredNotes).joined(separator: " ")
             }

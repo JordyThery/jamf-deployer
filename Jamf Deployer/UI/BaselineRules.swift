@@ -127,3 +127,70 @@ nonisolated enum BaselineRules {
         }
     }
 }
+
+/// One baseline change, as Undo and Redo replay it: only what the change
+/// touched goes back (or forward), so a setting typed or an app list picked
+/// later, which has no Undo step of its own, stays as it is.
+nonisolated struct BaselineChange: Sendable, Equatable {
+    var selectionsBefore: [BlockSelection]
+    var selectionsAfter: [BlockSelection]
+    var removalsBefore: [BlockRemoval]
+    var removalsAfter: [BlockRemoval]
+
+    /// `current` with the change taken back.
+    func undone(_ current: Tenant) -> Tenant {
+        Self.replaying(selectionsAfter, selectionsBefore, removalsAfter, removalsBefore, onto: current)
+    }
+
+    /// `current` with the change made again.
+    func redone(_ current: Tenant) -> Tenant {
+        Self.replaying(selectionsBefore, selectionsAfter, removalsBefore, removalsAfter, onto: current)
+    }
+
+    /// Applies the step `from` → `to` to `current`: a block the step selected
+    /// or unselected is selected or unselected again (in its place), and in a
+    /// block the step changed, only the fields and settings it changed are set.
+    static func replaying(_ from: [BlockSelection], _ to: [BlockSelection],
+                          _ removalsFrom: [BlockRemoval], _ removalsTo: [BlockRemoval],
+                          onto current: Tenant) -> Tenant {
+        var result = current
+        let fromByID = Dictionary(from.map { ($0.blockID, $0) }, uniquingKeysWith: { first, _ in first })
+        let toByID = Dictionary(to.map { ($0.blockID, $0) }, uniquingKeysWith: { first, _ in first })
+        var selections = current.blockSelections
+        // Selected by the step: unselected; unselected by the step: back in its place.
+        selections.removeAll { fromByID[$0.blockID] != nil && toByID[$0.blockID] == nil }
+        for (index, selection) in to.enumerated() where fromByID[selection.blockID] == nil {
+            guard !selections.contains(where: { $0.blockID == selection.blockID }) else { continue }
+            let before = to[..<index].compactMap { earlier in selections.firstIndex { $0.blockID == earlier.blockID } }.max()
+            selections.insert(selection, at: before.map { $0 + 1 } ?? 0)
+        }
+        // Changed by the step: only what changed.
+        for index in selections.indices {
+            let id = selections[index].blockID
+            guard let old = fromByID[id], let new = toByID[id], old != new else { continue }
+            selections[index] = merged(selections[index], from: old, to: new)
+        }
+        result.blockSelections = selections
+        var removals = current.pendingRemovals
+        removals.removeAll { removal in removalsFrom.contains(removal) && !removalsTo.contains(removal) }
+        removals += removalsTo.filter { !removalsFrom.contains($0) && !removals.contains($0) }
+        result.pendingRemovals = removals
+        return result
+    }
+
+    /// `current` with every field and setting that differs between `old`
+    /// and `new` set to `new`'s. Every field of `BlockSelection` is listed.
+    static func merged(_ current: BlockSelection, from old: BlockSelection, to new: BlockSelection) -> BlockSelection {
+        var result = current
+        if old.sourceID != new.sourceID { result.sourceID = new.sourceID }
+        if old.sourceTag != new.sourceTag { result.sourceTag = new.sourceTag }
+        if old.existingScope != new.existingScope { result.existingScope = new.existingScope }
+        if old.existingCategory != new.existingCategory { result.existingCategory = new.existingCategory }
+        if old.providedScope != new.providedScope { result.providedScope = new.providedScope }
+        if old.providedCategory != new.providedCategory { result.providedCategory = new.providedCategory }
+        for key in Set(old.settings.keys).union(new.settings.keys) where old.settings[key] != new.settings[key] {
+            result.settings[key] = new.settings[key]
+        }
+        return result
+    }
+}

@@ -79,7 +79,9 @@ struct Day0SetupView: View {
             document: publicKey.map { PEMDocument(data: $0) },
             contentType: .data,
             defaultFilename: "jamf-ade-public-key.pem"
-        ) { _ in }
+        ) { result in
+            publicKeySaved(result)
+        }
         .fileImporter(isPresented: $isImportingADEToken, allowedContentTypes: [.data]) { result in
             handleADEImport(result)
         }
@@ -332,6 +334,16 @@ struct Day0SetupView: View {
             publicKey = try await service.downloadADEPublicKey(tenant: tenant)
             isExportingPublicKey = true
         }
+    }
+
+    /// The public key's save: a failure (a folder that can't be written,
+    /// a full disk) is said, as a failed step is; Cancel isn't a failure.
+    private func publicKeySaved(_ result: Result<URL, any Error>) {
+        guard case .failure(let error) = result,
+              (error as? CocoaError)?.code != .userCancelled else { return }
+        let message = "Public key: it couldn’t be saved. \((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)"
+        actionError = message
+        announce("Day 0 step failed. \(message)")
     }
 
     private func handleADEImport(_ result: Result<URL, any Error>) {

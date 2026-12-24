@@ -479,16 +479,18 @@ struct BaselineEditorView: View {
 }
 
 extension TenantStore {
-    /// Saves a baseline change with Edit › Undo (⌘Z): Undo puts the block
-    /// selections and pending removals back as they were, leaving the rest
-    /// of the record (a later check or preflight) as stored; Redo makes the
-    /// change again. Once the tenant was deployed or handed over since,
-    /// Undo and Redo leave it alone: its removals may already have run.
+    /// Saves a baseline change with Edit › Undo (⌘Z): Undo takes back only
+    /// what this change did to the block selections and pending removals
+    /// (`BaselineChange`), leaving the rest of the record as stored: a later
+    /// check or preflight, and settings or app lists changed since. Redo
+    /// makes the change again. Once the tenant was deployed or handed over
+    /// since, Undo and Redo leave it alone: its removals may already have run.
     func updateBaseline(_ updated: Tenant, undoManager: UndoManager?, actionName: String) {
         guard let before = tenant(id: updated.id) else { return update(updated) }
         update(updated)
-        registerBaselineUndo(undoManager, tenantID: updated.id, selections: before.blockSelections,
-                             removals: before.pendingRemovals, actionName: actionName)
+        let change = BaselineChange(selectionsBefore: before.blockSelections, selectionsAfter: updated.blockSelections,
+                                    removalsBefore: before.pendingRemovals, removalsAfter: updated.pendingRemovals)
+        registerBaselineUndo(undoManager, tenantID: updated.id, change: change, undoing: true, actionName: actionName)
     }
 
     /// What a deploy or hand-over changes; Undo only works while it's the same.
@@ -506,19 +508,15 @@ extension TenantStore {
         }
     }
 
-    private func registerBaselineUndo(_ undoManager: UndoManager?, tenantID: UUID, selections: [BlockSelection],
-                                      removals: [BlockRemoval], actionName: String) {
+    private func registerBaselineUndo(_ undoManager: UndoManager?, tenantID: UUID, change: BaselineChange,
+                                      undoing: Bool, actionName: String) {
         guard let undoManager, let now = tenant(id: tenantID) else { return }
         let mark = DeployMark(now)
         undoManager.registerUndo(withTarget: self) { [weak undoManager] store in
-            guard var current = store.tenant(id: tenantID), DeployMark(current) == mark else { return }
-            let redoSelections = current.blockSelections
-            let redoRemovals = current.pendingRemovals
-            current.blockSelections = selections
-            current.pendingRemovals = removals
-            store.update(current)
-            store.registerBaselineUndo(undoManager, tenantID: tenantID, selections: redoSelections,
-                                       removals: redoRemovals, actionName: actionName)
+            guard let current = store.tenant(id: tenantID), DeployMark(current) == mark else { return }
+            store.update(undoing ? change.undone(current) : change.redone(current))
+            store.registerBaselineUndo(undoManager, tenantID: tenantID, change: change, undoing: !undoing,
+                                       actionName: actionName)
         }
         undoManager.setActionName(actionName)
     }
@@ -558,7 +556,10 @@ struct BlockSettingsForm: View {
     @State private var isPickingStoreApps = false
     @State private var groups: [ExistingObjectService.ComputerGroup]?
     @State private var categories: [ExistingObjectRef]?
-    @State private var lookupError: String?
+    /// Why the tenant's groups, or its categories, couldn't be loaded; each
+    /// on its own, so one failing doesn't hide the other.
+    @State private var groupsError: String?
+    @State private var categoriesError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -569,8 +570,13 @@ struct BlockSettingsForm: View {
             if block.acceptsCategory {
                 categoryPicker
             }
-            if let lookupError {
-                Label("Existing groups and categories couldn’t be loaded: \(lookupError)", systemImage: "exclamationmark.triangle")
+            if let groupsError {
+                Label("Existing groups couldn’t be loaded: \(groupsError)", systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .labelStyle(.tintedIcon(.orange))
+            }
+            if let categoriesError {
+                Label("Existing categories couldn’t be loaded: \(categoriesError)", systemImage: "exclamationmark.triangle")
                     .font(.caption)
                     .labelStyle(.tintedIcon(.orange))
             }
@@ -632,7 +638,7 @@ struct BlockSettingsForm: View {
                 Text("\(provided.name) (block not selected)").tag("provided:\(provided.reference)")
             }
             if offersExistingGroups {
-                Section(groups == nil && lookupError == nil ? "In this tenant (loading…)" : "In this tenant") {
+                Section(groups == nil && groupsError == nil ? "In this tenant (loading…)" : "In this tenant") {
                     ForEach(existingGroupChoices, id: \.id) { group in
                         Text(group.name).tag("existing:\(group.id)")
                     }
@@ -724,18 +730,31 @@ struct BlockSettingsForm: View {
 
     private func loadExistingObjects() async {
         guard offersExistingGroups || block.acceptsCategory else { return }
+        // Each list on its own: a missing permission for one leaves the other usable.
+        async let groupsLoaded: Void = loadGroups()
+        async let categoriesLoaded: Void = loadCategories()
+        _ = await (groupsLoaded, categoriesLoaded)
+    }
+
+    private func loadGroups() async {
+        guard offersExistingGroups else { return }
         do {
-            if offersExistingGroups {
-                groups = isMobileScope
-                    ? try await ExistingObjectService.mobileDeviceGroups(tenant: tenant, activityLog: activityLog)
-                    : try await ExistingObjectService.computerGroups(tenant: tenant, activityLog: activityLog)
-            }
-            if block.acceptsCategory {
-                categories = try await ExistingObjectService.categories(tenant: tenant, activityLog: activityLog)
-            }
-            lookupError = nil
+            groups = isMobileScope
+                ? try await ExistingObjectService.mobileDeviceGroups(tenant: tenant, activityLog: activityLog)
+                : try await ExistingObjectService.computerGroups(tenant: tenant, activityLog: activityLog)
+            groupsError = nil
         } catch {
-            lookupError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            groupsError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    private func loadCategories() async {
+        guard block.acceptsCategory else { return }
+        do {
+            categories = try await ExistingObjectService.categories(tenant: tenant, activityLog: activityLog)
+            categoriesError = nil
+        } catch {
+            categoriesError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
     }
 
