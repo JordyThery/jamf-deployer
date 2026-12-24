@@ -133,6 +133,71 @@ struct FeedbackAndUndoTests {
         #expect(redone.blockSelections[1].settings["vpp_location_name"] == "Branch")
     }
 
+    @Test("Redo brings a block back with the settings typed before Undo, after a selection, a preset and a removal")
+    func redoKeepsTypedSettings() throws {
+        let (store, root) = makeStore("undo-typed")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+        let lab = tenant()
+        store.add(lab)
+        func step(_ updated: Tenant, _ name: String) {
+            undoManager.beginUndoGrouping()
+            store.updateBaseline(updated, undoManager: undoManager, actionName: name)
+            undoManager.endUndoGrouping()
+        }
+        // typed settings have no Undo step of their own
+        func type(_ key: String, _ value: String, in blockID: String) throws {
+            var typed = try #require(store.tenant(id: lab.id))
+            let index = try #require(typed.blockSelections.firstIndex { $0.blockID == blockID })
+            typed.blockSelections[index].settings[key] = value
+            store.update(typed)
+        }
+        func settings(_ blockID: String) -> [String: String]? {
+            store.tenant(id: lab.id)?.blockSelections.first { $0.blockID == blockID }?.settings
+        }
+
+        // select a block, type settings, Undo, Redo
+        var selected = lab
+        selected.blockSelections = [BlockSelection(blockID: "checkin-inventory")]
+        step(selected, "Select Check-in & Inventory")
+        try type("check_in_frequency", "30", in: "checkin-inventory")
+        undoManager.undo()
+        #expect(settings("checkin-inventory") == nil)
+        undoManager.redo()
+        #expect(settings("checkin-inventory")?["check_in_frequency"] == "30")
+        // and again, with one more setting typed in between
+        try type("run_login_policies", "false", in: "checkin-inventory")
+        undoManager.undo()
+        undoManager.redo()
+        #expect(settings("checkin-inventory") == ["check_in_frequency": "30", "run_login_policies": "false"])
+
+        // a preset that adds two blocks
+        var preset = try #require(store.tenant(id: lab.id))
+        preset.blockSelections += [BlockSelection(blockID: "categories"), BlockSelection(blockID: "device-groups")]
+        step(preset, "Apply Preset")
+        try type("prefix", "IT", in: "device-groups")
+        undoManager.undo()
+        #expect(store.tenant(id: lab.id)?.blockSelections.map(\.blockID) == ["checkin-inventory"])
+        undoManager.redo()
+        #expect(store.tenant(id: lab.id)?.blockSelections.map(\.blockID) == ["checkin-inventory", "categories", "device-groups"])
+        #expect(settings("device-groups")?["prefix"] == "IT")
+        #expect(settings("checkin-inventory")?["check_in_frequency"] == "30")
+
+        // a removal: Undo brings the block back, settings are typed, Redo
+        // removes it again, and the next Undo brings it back as it was then
+        var removed = try #require(store.tenant(id: lab.id))
+        removed.blockSelections.removeAll { $0.blockID == "categories" }
+        step(removed, "Remove Categories")
+        undoManager.undo()
+        try type("name_suffix", "EU", in: "categories")
+        undoManager.redo()
+        #expect(settings("categories") == nil)
+        undoManager.undo()
+        #expect(settings("categories")?["name_suffix"] == "EU")
+        #expect(store.tenant(id: lab.id)?.blockSelections.map(\.blockID) == ["checkin-inventory", "categories", "device-groups"])
+    }
+
     @Test("Undo of a selection removes only that block; Undo of a removal puts it back in its place")
     func undoSelectionAndRemoval() {
         var lab = tenant()
@@ -192,20 +257,55 @@ struct FeedbackAndUndoTests {
         let now = ISO8601DateFormatter().date(from: "2026-12-24T09:00:00Z")!
         let renewal = Day0Service.adeRenewal
         #expect(Day0Service.tokenState([], renewal: renewal, now: now) == nil)
-        #expect(Day0Service.tokenState([(name: "Main", expiration: "2027-06-04"), (name: "Branch", expiration: nil)],
+        #expect(Day0Service.tokenState([.init(name: "Main", expiration: "2027-06-04"), .init(name: "Branch", expiration: nil)],
                                        renewal: renewal, now: now)
                 == .done(detail: "“Main” connected, token expires 2027-06-04; “Branch” connected."))
         // the second one expired: not hidden behind the first
-        #expect(Day0Service.tokenState([(name: "Main", expiration: "2027-06-04"), (name: "Branch", expiration: "2026-11-30")],
+        #expect(Day0Service.tokenState([.init(name: "Main", expiration: "2027-06-04"), .init(name: "Branch", expiration: "2026-11-30")],
                                        renewal: renewal, now: now)
                 == .pending(detail: "The token of “Branch” expired on 2026-11-30. \(renewal)"))
         // Apps and Books dates carry a time; a token is good through its own day
-        #expect(Day0Service.tokenState([(name: "Store", expiration: "2026-12-24T00:00:00.000+0000")],
+        #expect(Day0Service.tokenState([.init(name: "Store", expiration: "2026-12-24T00:00:00.000+0000")],
                                        renewal: Day0Service.vppRenewal, now: now)
                 == .done(detail: "“Store” connected, token expires 2026-12-24."))
-        #expect(Day0Service.tokenState([(name: "A", expiration: "2026-01-01"), (name: "B", expiration: "2026-02-01")],
+        #expect(Day0Service.tokenState([.init(name: "A", expiration: "2026-01-01"), .init(name: "B", expiration: "2026-02-01")],
                                        renewal: renewal, now: now)
                 == .pending(detail: "Tokens expired: “A” on 2026-01-01, “B” on 2026-02-01. \(renewal)"))
+    }
+
+    @Test("An expired token is renewed in Jamf Pro on its own instance or location, never uploaded as a new one")
+    func day0ExpiredTokenIsRenewedInJamfPro() {
+        let now = ISO8601DateFormatter().date(from: "2026-12-24T09:00:00Z")!
+        let tokens: [Day0Service.Token] = [
+            .init(id: "1", name: "Main", expiration: "2027-06-04"),
+            .init(id: "7", name: "Branch", expiration: "2026-11-30"),
+        ]
+        #expect(Day0Service.expired(tokens, now: now).map(\.id) == ["7"])
+
+        let jamfPro = URL(string: "https://example.jamfcloud.com")!
+        #expect(Day0Service.adePage(jamfProURL: jamfPro, id: "7")?.absoluteString
+                == "https://example.jamfcloud.com/deviceEnrollmentProgram.html?id=7&o=r")
+        #expect(Day0Service.vppPage(jamfProURL: URL(string: "https://example.jamfcloud.com/")!, id: "3")?.absoluteString
+                == "https://example.jamfcloud.com/vppAccounts.html?id=3&o=r")
+        // no link without the address or a plain ID
+        #expect(Day0Service.adePage(jamfProURL: nil, id: "7") == nil)
+        #expect(Day0Service.adePage(jamfProURL: jamfPro, id: nil) == nil)
+        #expect(Day0Service.vppPage(jamfProURL: jamfPro, id: "3&o=e") == nil)
+
+        // the step with an expired token offers the page, not the upload
+        let expired = Day0Step(id: "ade", title: "Automated Device Enrollment",
+                               state: .pending(detail: ""),
+                               renewals: [.init(name: "Branch", page: Day0Service.adePage(jamfProURL: jamfPro, id: "7"))])
+        #expect(!expired.offersTokenUpload)
+        // a tenant without any instance keeps the upload
+        #expect(Day0Step(id: "ade", title: "Automated Device Enrollment", state: .pending(detail: "")).offersTokenUpload)
+
+        // the texts send the admin to the existing instance or location, never to an upload here
+        for renewal in [Day0Service.adeRenewal, Day0Service.vppRenewal] {
+            #expect(renewal.contains("existing"))
+            #expect(renewal.contains("in Jamf Pro"))
+            #expect(!renewal.contains("upload it here"))
+        }
     }
 
     @Test("A refused read says the role can't read it, not that the step isn't set up")

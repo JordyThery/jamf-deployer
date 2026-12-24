@@ -17,7 +17,7 @@ A macOS app (Apple silicon, macOS 15+) for engineers who set up and look after J
 - Anything that changes JTKit: use `~/Developer/Apps.xcworkspace`. Never have the app open in both.
 - Build releases from the app's own project.
 - After merging into main, push main to origin straight away (keep GitHub in sync).
-- After a fresh clone, run `Vendor/fetch.sh` once (pinned, checksum-verified OpenTofu, providers, jamformer, terraform-backend-git). Versions and their pinned SHA-256 checksums change only in that file; a jamformer bump also needs its license checksum and the text in `JamfDeployerCore/Sources/JamfDeployerCore/Licences/`. The HashiCorp Terraform that Capture and Adopt download (never bundled) is pinned separately, in `TerraformManager.pinnedVersion` (`Export/TerraformManager.swift`).
+- After a fresh clone, run `Vendor/fetch.sh` once (pinned, checksum-verified OpenTofu, providers, jamformer, terraform-backend-git). Versions and their pinned SHA-256 checksums change only in that file; a jamformer bump also needs its license checksum and the text in `JamfDeployerCore/Sources/JamfDeployerCore/Licences/`. The HashiCorp Terraform that Capture and Adopt download (never bundled) is pinned separately, in `TerraformManager.pinnedVersion` and `pinnedChecksums` (`Export/TerraformManager.swift`; a download must match both the pin and HashiCorp's SHA256SUMS). Take a new pin's checksums from SHA256SUMS, check its PGP signature against HashiCorp's key, and hash the archives.
 
 ## Architecture
 

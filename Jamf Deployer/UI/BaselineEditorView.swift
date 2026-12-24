@@ -514,8 +514,9 @@ extension TenantStore {
         let mark = DeployMark(now)
         undoManager.registerUndo(withTarget: self) { [weak undoManager] store in
             guard let current = store.tenant(id: tenantID), DeployMark(current) == mark else { return }
-            store.update(undoing ? change.undone(current) : change.redone(current))
-            store.registerBaselineUndo(undoManager, tenantID: tenantID, change: change, undoing: !undoing,
+            let step = change.remembering(current, undoing: undoing)
+            store.update(undoing ? step.undone(current) : step.redone(current))
+            store.registerBaselineUndo(undoManager, tenantID: tenantID, change: step, undoing: !undoing,
                                        actionName: actionName)
         }
         undoManager.setActionName(actionName)

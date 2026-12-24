@@ -11,9 +11,23 @@ nonisolated struct Day0Step: Identifiable, Sendable {
         case unknown(detail: String)
     }
 
+    /// An expired token, renewed on its own instance or location in Jamf
+    /// Pro: uploading a new token here would add a second one.
+    struct Renewal: Sendable, Equatable {
+        var name: String
+        /// The instance's or location's page in Jamf Pro, when its address is known.
+        var page: URL?
+    }
+
     var id: String
     var title: String
     var state: State
+    /// The expired tokens of a token step; empty otherwise.
+    var renewals: [Renewal] = []
+
+    /// Uploading a token adds an instance or location (POST), so it's only
+    /// offered while the tenant has none; an expired one is renewed in Jamf Pro.
+    var offersTokenUpload: Bool { renewals.isEmpty }
 }
 
 /// Day 0 setup: the tenant groundwork that lives outside the deployment
@@ -40,25 +54,72 @@ final class Day0Service {
 
     // MARK: Detection
 
-    static let adeRenewal = "Download a new server token from Apple Business or Apple School Manager and upload it here."
-    static let vppRenewal = "Download a new location token (.vpptoken) from Apple Business or Apple School Manager › Payments and Billing and upload it here."
+    static let adeRenewal = "Renew it on the existing instance in Jamf Pro, under Settings › Global › Automated Device Enrollment: download a new server token from Apple Business or Apple School Manager and upload it there, so the instance keeps its PreStages and devices."
+    static let vppRenewal = "Renew it on the existing location in Jamf Pro, under Settings › Global › Volume Purchasing: download a new location token (.vpptoken) from Apple Business or Apple School Manager › Payments and Billing and upload it there, so the location keeps its apps and licenses."
 
-    /// The state of a step with tokens, from every instance or location:
-    /// done when none has expired, to do when one has (each expired one
-    /// named), nil when there are none. Dates are Jamf's `yyyy-MM-dd…`; a
+    /// A Jamf Pro ID, which the API sends as a string; a number is accepted too.
+    nonisolated struct JamfID: Decodable, Sendable {
+        let value: String
+        init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            if let text = try? container.decode(String.self) {
+                value = text
+            } else {
+                value = String(try container.decode(Int.self))
+            }
+        }
+    }
+
+    /// One instance's or location's token, as Jamf lists it.
+    struct Token: Sendable {
+        var id: String?
+        var name: String
+        var expiration: String?
+
+        init(id: String? = nil, name: String, expiration: String?) {
+            self.id = id
+            self.name = name
+            self.expiration = expiration
+        }
+    }
+
+    /// Jamf Pro's page for an Automated Device Enrollment instance.
+    static func adePage(jamfProURL: URL?, id: String?) -> URL? {
+        page(jamfProURL, "deviceEnrollmentProgram.html", id: id)
+    }
+
+    /// Jamf Pro's page for an Apps and Books (volume purchasing) location.
+    static func vppPage(jamfProURL: URL?, id: String?) -> URL? {
+        page(jamfProURL, "vppAccounts.html", id: id)
+    }
+
+    private static func page(_ base: URL?, _ name: String, id: String?) -> URL? {
+        guard let base, let id, !id.isEmpty, id.allSatisfy(\.isNumber) else { return nil }
+        return base.appending(path: name).appending(queryItems: [
+            URLQueryItem(name: "id", value: id), URLQueryItem(name: "o", value: "r"),
+        ])
+    }
+
+    /// The tokens that have expired. Dates are Jamf's `yyyy-MM-dd…`; a
     /// token expires at the end of its day, in UTC.
-    static func tokenState(_ tokens: [(name: String, expiration: String?)], renewal: String,
-                           now: Date = .now) -> Day0Step.State? {
-        guard !tokens.isEmpty else { return nil }
+    static func expired(_ tokens: [Token], now: Date = .now) -> [Token] {
         let parser = DateFormatter()
         parser.locale = Locale(identifier: "en_US_POSIX")
         parser.timeZone = TimeZone(identifier: "UTC")
         parser.dateFormat = "yyyy-MM-dd"
-        func day(_ raw: String?) -> String? { raw.map { String($0.prefix(10)) } }
-        let expired = tokens.filter { token in
-            guard let day = day(token.expiration), let date = parser.date(from: day) else { return false }
+        return tokens.filter { token in
+            guard let day = token.expiration.map({ String($0.prefix(10)) }), let date = parser.date(from: day) else { return false }
             return date.addingTimeInterval(86_400) <= now
         }
+    }
+
+    /// The state of a step with tokens, from every instance or location:
+    /// done when none has expired, to do when one has (each expired one
+    /// named), nil when there are none.
+    static func tokenState(_ tokens: [Token], renewal: String, now: Date = .now) -> Day0Step.State? {
+        guard !tokens.isEmpty else { return nil }
+        func day(_ raw: String?) -> String? { raw.map { String($0.prefix(10)) } }
+        let expired = expired(tokens, now: now)
         if !expired.isEmpty {
             let names = expired.map { "“\($0.name)” on \(day($0.expiration) ?? "")" }
             let lead = names.count == 1 ? "The token of \(names[0].replacingOccurrences(of: "” on ", with: "” expired on "))."
@@ -74,6 +135,8 @@ final class Day0Service {
     func detect(tenant: Tenant) async {
         isDetecting = true
         defer { isDetecting = false }
+        // Read again for this tenant: a link must never point at another one.
+        jamfProURL = nil
         guard let client = try? client(for: tenant) else {
             steps = [Day0Step(
                 id: "credentials", title: "Stored credentials",
@@ -93,9 +156,9 @@ final class Day0Service {
         }
 
         // An expired token needs attention even in a step skipped earlier.
-        func addTokenStep(_ id: String, _ title: String, _ state: Day0Step.State) {
+        func addTokenStep(_ id: String, _ title: String, _ state: Day0Step.State, renewals: [Day0Step.Renewal]) {
             if case .pending = state {
-                detected.append(Day0Step(id: id, title: title, state: state))
+                detected.append(Day0Step(id: id, title: title, state: state, renewals: renewals))
             } else {
                 add(id, title, state)
             }
@@ -120,15 +183,19 @@ final class Day0Service {
 
         // ADE.
         nonisolated struct ADEInstance: Decodable, Sendable {
+            let id: JamfID?
             let name: String
             let tokenExpirationDate: String?
         }
         do {
             let instances = try await client.allPages("/pro/v1/device-enrollments", as: ADEInstance.self,
                                                       privileges: [.readDeviceEnrollmentProgramInstances])
-            if let state = Self.tokenState(instances.map { (name: $0.name, expiration: $0.tokenExpirationDate) },
-                                           renewal: Self.adeRenewal) {
-                addTokenStep("ade", "Automated Device Enrollment", state)
+            let tokens = instances.map { Token(id: $0.id?.value, name: $0.name, expiration: $0.tokenExpirationDate) }
+            if let state = Self.tokenState(tokens, renewal: Self.adeRenewal) {
+                let renewals = Self.expired(tokens).map {
+                    Day0Step.Renewal(name: $0.name, page: Self.adePage(jamfProURL: jamfProURL, id: $0.id))
+                }
+                addTokenStep("ade", "Automated Device Enrollment", state, renewals: renewals)
             } else {
                 add("ade", "Automated Device Enrollment",
                     .pending(detail: "Connect Apple Business or Apple School Manager so new devices enroll automatically: download the public key, create the MDM server there, upload its token here."))
@@ -139,15 +206,19 @@ final class Day0Service {
 
         // VPP.
         nonisolated struct VPPLocation: Decodable, Sendable {
+            let id: JamfID?
             let name: String?
             let tokenExpiration: String?
         }
         do {
             let locations = try await client.allPages("/pro/v1/volume-purchasing-locations", as: VPPLocation.self,
                                                       privileges: [.readVolumePurchasingLocations])
-            if let state = Self.tokenState(locations.map { (name: $0.name ?? "Location", expiration: $0.tokenExpiration) },
-                                           renewal: Self.vppRenewal) {
-                addTokenStep("vpp", "Apps and Books", state)
+            let tokens = locations.map { Token(id: $0.id?.value, name: $0.name ?? "Location", expiration: $0.tokenExpiration) }
+            if let state = Self.tokenState(tokens, renewal: Self.vppRenewal) {
+                let renewals = Self.expired(tokens).map {
+                    Day0Step.Renewal(name: $0.name, page: Self.vppPage(jamfProURL: jamfProURL, id: $0.id))
+                }
+                addTokenStep("vpp", "Apps and Books", state, renewals: renewals)
             } else {
                 add("vpp", "Apps and Books",
                     .pending(detail: "Upload the location token (.vpptoken) from Apple Business or Apple School Manager › Payments and Billing."))

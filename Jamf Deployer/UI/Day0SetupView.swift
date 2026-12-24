@@ -161,6 +161,11 @@ struct Day0SetupView: View {
             }
             .controlSize(.small)
 
+        case "ade" where !step.offersTokenUpload, "vpp" where !step.offersTokenUpload:
+            // An expired token is renewed on its own instance or location:
+            // an upload here would add a second one next to it.
+            renewalLinks(step.renewals)
+
         case "ade":
             HStack(spacing: 10) {
                 Button("Download Public Key…", systemImage: "key") {
@@ -227,6 +232,20 @@ struct Day0SetupView: View {
         default:
             EmptyView()
         }
+    }
+
+    @ViewBuilder
+    private func renewalLinks(_ renewals: [Day0Step.Renewal]) -> some View {
+        HStack(spacing: 10) {
+            Link("Open Apple Business", destination: URL(string: "https://business.apple.com")!)
+            ForEach(Array(renewals.enumerated()), id: \.offset) { _, renewal in
+                if let page = renewal.page {
+                    Link(renewals.count == 1 ? "Open in Jamf Pro" : "Open “\(renewal.name)” in Jamf Pro", destination: page)
+                        .accessibilityLabel("Open “\(renewal.name)” in Jamf Pro")
+                }
+            }
+        }
+        .controlSize(.small)
     }
 
     private func indicator(for state: Day0Step.State) -> StatusIndicator {

@@ -6,11 +6,21 @@ import JTKit
 ///
 /// Terraform is BSL-licensed, so it is never bundled or redistributed: the
 /// app downloads it from HashiCorp on first export, after explicit consent,
-/// verifies the published checksum, and keeps it in Application Support.
+/// checks it against the checksum pinned here and HashiCorp's published
+/// one, and keeps it in Application Support.
 /// Everything that writes to tenants still runs on the bundled OpenTofu.
 @Observable
 final class TerraformManager {
     static let pinnedVersion = "1.17.3"
+
+    /// SHA-256 of each archive the app downloads, by architecture. Taken
+    /// from HashiCorp's SHA256SUMS, whose PGP signature was checked against
+    /// HashiCorp's key (C874 011F 0AB4 0511 0D02 1055 3436 5D94 72D7 468F),
+    /// and from hashing the archives themselves. Change them with the version.
+    static let pinnedChecksums = [
+        "arm64": "1ec818694f4905a016f34daf131ea6e8a058d1c8fb031eca3b63a19d1f22d184",
+        "amd64": "f5dc415ff9368b0856f3c97c90191bf4715f9f9cfcbd6e9c9926515cd1f9f2c4",
+    ]
 
     enum Status: Equatable {
         case notInstalled
@@ -68,15 +78,7 @@ final class TerraformManager {
                 throw TerraformError.downloadFailed
             }
 
-            // Verify against the published checksum.
-            let expected = String(decoding: sumsData, as: UTF8.self)
-                .split(separator: "\n")
-                .first { $0.hasSuffix(zipName) }?
-                .split(separator: " ").first.map(String.init)
-            let actual = SHA256.hash(data: zipData).map { String(format: "%02x", $0) }.joined()
-            guard let expected, expected == actual else {
-                throw TerraformError.checksumMismatch
-            }
+            try Self.verify(zipData, named: zipName, sums: sumsData, pinned: Self.pinnedChecksums[architecture])
 
             // Unpack with the system unzip into place.
             let staging = FileManager.default.temporaryDirectory
@@ -112,8 +114,21 @@ final class TerraformManager {
         }
     }
 
-    nonisolated enum TerraformError: LocalizedError {
+    /// Refuses an archive unless its SHA-256 matches both the checksum
+    /// pinned in the app and the one HashiCorp publishes for it.
+    nonisolated static func verify(_ zip: Data, named zipName: String, sums: Data, pinned: String?) throws {
+        let actual = SHA256.hash(data: zip).map { String(format: "%02x", $0) }.joined()
+        guard let pinned, actual == pinned.lowercased() else { throw TerraformError.pinnedChecksumMismatch }
+        let published = String(decoding: sums, as: UTF8.self)
+            .split(separator: "\n")
+            .first { $0.split(separator: " ").last.map(String.init) == zipName }?
+            .split(separator: " ").first.map(String.init)
+        guard published == actual else { throw TerraformError.checksumMismatch }
+    }
+
+    nonisolated enum TerraformError: LocalizedError, Equatable {
         case downloadFailed
+        case pinnedChecksumMismatch
         case checksumMismatch
         case unpackFailed
 
@@ -121,6 +136,8 @@ final class TerraformManager {
             switch self {
             case .downloadFailed:
                 "Terraform couldn’t be downloaded from HashiCorp. Check your connection and try again."
+            case .pinnedChecksumMismatch:
+                "The downloaded Terraform didn’t match the checksum built into Jamf Deployer, so it was discarded."
             case .checksumMismatch:
                 "The downloaded Terraform didn’t match its published checksum, so it was discarded."
             case .unpackFailed:

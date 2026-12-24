@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import os
 import Testing
@@ -289,5 +290,49 @@ struct JamformerFailureOutputTests {
     func shortSecretsAreLeftOut() {
         #expect(JamformerRunner.maskedOutput(["abc xyz"], secrets: ["abc", ""]) == ["abc xyz"])
         #expect(JamformerRunner.maskedOutput(["abcd xyz"], secrets: ["abcd"]) == ["•••••• xyz"])
+    }
+}
+
+@Suite("Terraform downloads match the pinned checksums")
+struct TerraformChecksumTests {
+    @Test("Both architectures the app downloads have a pinned SHA-256")
+    func everyArchitectureIsPinned() {
+        #expect(Set(TerraformManager.pinnedChecksums.keys) == ["arm64", "amd64"])
+        for checksum in TerraformManager.pinnedChecksums.values {
+            #expect(checksum.count == 64 && checksum.allSatisfy { $0.isHexDigit && !$0.isUppercase })
+        }
+        #expect(TerraformManager.pinnedChecksums["arm64"] != TerraformManager.pinnedChecksums["amd64"])
+    }
+
+    @Test("A download is refused unless it matches the pin and HashiCorp's list")
+    func downloadNeedsBothChecksums() throws {
+        let zip = Data("not really terraform".utf8)
+        let name = "terraform_\(TerraformManager.pinnedVersion)_darwin_arm64.zip"
+        let actual = SHA256.hash(data: zip).map { String(format: "%02x", $0) }.joined()
+        let other = String(repeating: "0", count: 64)
+        func sums(_ checksum: String, for file: String = name) -> Data {
+            Data("\(other)  terraform_\(TerraformManager.pinnedVersion)_darwin_amd64.zip\n\(checksum)  \(file)\n".utf8)
+        }
+        // both agree
+        try TerraformManager.verify(zip, named: name, sums: sums(actual), pinned: actual)
+        // HashiCorp's list agrees, the pin doesn't (or there is none)
+        #expect(throws: TerraformManager.TerraformError.pinnedChecksumMismatch) {
+            try TerraformManager.verify(zip, named: name, sums: sums(actual), pinned: other)
+        }
+        #expect(throws: TerraformManager.TerraformError.pinnedChecksumMismatch) {
+            try TerraformManager.verify(zip, named: name, sums: sums(actual), pinned: nil)
+        }
+        // the pin agrees, HashiCorp's list doesn't, or doesn't list the file
+        #expect(throws: TerraformManager.TerraformError.checksumMismatch) {
+            try TerraformManager.verify(zip, named: name, sums: sums(other), pinned: actual)
+        }
+        #expect(throws: TerraformManager.TerraformError.checksumMismatch) {
+            try TerraformManager.verify(zip, named: name, sums: sums(actual, for: "x" + name), pinned: actual)
+        }
+        // the real pin refuses anything that isn't the real archive
+        #expect(throws: TerraformManager.TerraformError.pinnedChecksumMismatch) {
+            try TerraformManager.verify(zip, named: name, sums: sums(actual),
+                                        pinned: TerraformManager.pinnedChecksums["arm64"])
+        }
     }
 }

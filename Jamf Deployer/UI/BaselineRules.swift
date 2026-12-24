@@ -147,6 +147,26 @@ nonisolated struct BaselineChange: Sendable, Equatable {
         Self.replaying(selectionsBefore, selectionsAfter, removalsBefore, removalsAfter, onto: current)
     }
 
+    /// The change with each block that Undo (or Redo) is about to take
+    /// away recorded as it is in `current`, settings typed since included,
+    /// so the opposite step brings it back complete.
+    func remembering(_ current: Tenant, undoing: Bool) -> BaselineChange {
+        let now = Dictionary(current.blockSelections.map { ($0.blockID, $0) }, uniquingKeysWith: { first, _ in first })
+        func kept(_ side: [BlockSelection], otherSide: [BlockSelection]) -> [BlockSelection] {
+            let other = Set(otherSide.map(\.blockID))
+            return side.map { other.contains($0.blockID) ? $0 : (now[$0.blockID] ?? $0) }
+        }
+        var change = self
+        if undoing {
+            // Undo takes away the blocks the change selected.
+            change.selectionsAfter = kept(selectionsAfter, otherSide: selectionsBefore)
+        } else {
+            // Redo takes away the blocks the change unselected.
+            change.selectionsBefore = kept(selectionsBefore, otherSide: selectionsAfter)
+        }
+        return change
+    }
+
     /// Applies the step `from` → `to` to `current`: a block the step selected
     /// or unselected is selected or unselected again (in its place), and in a
     /// block the step changed, only the fields and settings it changed are set.
