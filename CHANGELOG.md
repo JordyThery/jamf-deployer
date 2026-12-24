@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.5.0
+## 1.5.0 — 2026-12-24
 
 - OpenTofu 1.13.13, jamfplatform 1.13.0 and jamformer 0.8.0 are built in, and Capture and Adopt use Terraform 1.17.3. New exported repositories use Terraform 1.17.3 by default.
 - The Terraform download for Capture and Adopt must match checksums built into the app as well as HashiCorp’s published ones.
