@@ -281,6 +281,23 @@ struct GeneratorTests {
         #expect(output.secretVariableNames.isEmpty)
     }
 
+    @Test("Each secret setting's title reaches the output; without a title it's the key")
+    func secretSettingTitles() throws {
+        let block = try Self.metadata(#"""
+            {"id": "wifi", "name": "Wi-Fi", "settings": [
+              {"key": "secret_wi_fi_blueprint_password", "title": "“Password” in Blueprint “Wi-Fi Blueprint”", "type": "secret"},
+              {"key": "api_token", "type": "secret"}
+            ]}
+            """#)
+        let output = try WorkspaceGenerator.generate(WorkspaceInput(
+            namePrefix: "JD - ", selections: [GeneratedSelection(block: block, settings: [:])], providerVersion: "1.5.0"))
+        #expect(output.secretSettingTitles == [
+            "wifi/secret_wi_fi_blueprint_password": "“Password” in Blueprint “Wi-Fi Blueprint”",
+            "wifi/api_token": "api_token",
+        ])
+        #expect(Set(output.secretVariableNames.keys) == Set(output.secretSettingTitles.keys))
+    }
+
     @Test func jamfProTenantsUseEachBlocksJamfProModule() throws {
         let catalog = try Self.catalog()
         let selections = try WorkspaceGenerator.resolveModules(

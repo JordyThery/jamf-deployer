@@ -152,6 +152,9 @@ public nonisolated enum WorkspaceGenerator {
         /// Root variable names (TF_VAR_…) for secret settings, keyed by
         /// "<blockID>/<settingKey>".
         public var secretVariableNames: [String: String]
+        /// Each secret setting's title from block.json, keyed the same way,
+        /// for the messages that ask for it.
+        public var secretSettingTitles: [String: String] = [:]
     }
 
     /// Sets each selection's module path for `connection`, or names the
@@ -203,6 +206,7 @@ public nonisolated enum WorkspaceGenerator {
         public var key: String          // "<blockID>/<settingKey>"
         public var name: String
         public var description: String
+        public var title: String
     }
 
     /// Pairs of blocks that cannot be selected together. A conflict counts
@@ -303,7 +307,7 @@ public nonisolated enum WorkspaceGenerator {
                     let variableName = "\(sanitized(block.id))_\(setting.key)"
                     secrets.append(SecretVariable(
                         key: "\(block.id)/\(setting.key)", name: variableName,
-                        description: "\(block.name): \(setting.title)"))
+                        description: "\(block.name): \(setting.title)", title: setting.title))
                     arguments.append(.init(key: setting.key, value: .secret(variable: variableName)))
                 case .bool:
                     arguments.append(.init(key: setting.key, value: .setting(raw == "true" ? "true" : "false", type: "bool")))
@@ -391,6 +395,7 @@ public nonisolated enum WorkspaceGenerator {
             return "module \"\(call.name)\" {\n\(aligned(pairs))\n}"
         }
         let secretVariables = Dictionary(secrets.map { ($0.key, $0.name) }, uniquingKeysWith: { _, last in last })
+        let secretTitles = Dictionary(secrets.map { ($0.key, $0.title) }, uniquingKeysWith: { _, last in last })
 
         // Blocks for Jamf Protect bring in the second provider; its
         // credentials come from JAMFPROTECT_* environment variables.
@@ -437,7 +442,8 @@ public nonisolated enum WorkspaceGenerator {
         return Output(
             providersTF: providersTF,
             mainTF: mainTF,
-            secretVariableNames: secretVariables
+            secretVariableNames: secretVariables,
+            secretSettingTitles: secretTitles
         )
     }
 

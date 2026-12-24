@@ -9,6 +9,7 @@
 - Over the Jamf Platform API, listing categories needs Self Service read as well as Categories read. The permission check, Test Connection and the category picker name both.
 - Capture, clone and adopt leave out what Jamf can’t deploy, with a note: Blueprints without steps, signed configuration profiles and a policy’s Disable FileVault account action.
 - A captured or cloned Blueprint with a hidden value, such as a Wi‑Fi password, asks for the real value as a secret setting, and Preview waits until it’s entered. An adopted Blueprint keeps its value, and Preview explains that changing its steps needs the real one.
+- When Preview asks for a secret setting, it names the setting as the block’s settings show it, such as “Password” in Blueprint “Wi‑Fi Blueprint”.
 - Clearer messages when a name holds an emoji, a Blueprint holds a hidden value, or a Mac App Store app assigns licenses without an Apps and Books location.
 - Add a Custom Object no longer offers Automated Device Enrollment instances and Apps and Books locations, which need a token from Apple.
 - Undo reverses only the change you made and keeps later edits; Redo brings a block back with the settings it had.

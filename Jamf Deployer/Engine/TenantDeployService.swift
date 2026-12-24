@@ -1497,6 +1497,15 @@ final class TenantDeployService {
         try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: url.path)
     }
 
+    /// How the messages name a secret setting: its title from block.json,
+    /// quoted unless it quotes names itself (a captured Blueprint's
+    /// “Password” in Blueprint “Wi-Fi”), or its key when it has no title.
+    nonisolated static func secretSettingLabel(title: String?, key: String) -> String {
+        let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let name = trimmed.isEmpty ? key : trimmed
+        return name.contains("“") ? name : "“\(name)”"
+    }
+
     /// TF_VAR_* values for the workspace's secret settings, resolved from
     /// the Keychain at launch time — never from any file.
     private func secretSettingEnvironment(
@@ -1507,16 +1516,17 @@ final class TenantDeployService {
         for (reference, variableName) in output.secretVariableNames {
             let parts = reference.split(separator: "/").map(String.init)
             guard parts.count == 2 else { continue }
+            let label = Self.secretSettingLabel(title: output.secretSettingTitles[reference], key: parts[1])
             guard let value = try TenantSecrets(tenantID: tenant.id)
                 .blockSetting(blockID: parts[0], key: parts[1])
                 .read()
             else {
-                throw DeployError.missingSecretSetting(block: parts[0], setting: parts[1])
+                throw DeployError.missingSecretSetting(block: parts[0], setting: label)
             }
             // The asterisks Jamf shows for a hidden Blueprint value aren't
             // the value: Jamf refuses them in a new Blueprint.
             if JamfPlatform.MaskedValues.isMask(value) {
-                throw DeployError.maskedSecretSetting(block: parts[0], setting: parts[1])
+                throw DeployError.maskedSecretSetting(block: parts[0], setting: label)
             }
             environment["TF_VAR_\(variableName)"] = value
         }
@@ -2817,9 +2827,9 @@ final class TenantDeployService {
             case .noTeamSpace:
                 "Team Mode is on, but this Mac has no team space connected. Check Settings › Team."
             case .missingSecretSetting(let block, let setting):
-                "The “\(block)” block needs its “\(setting)” secret on this Mac. Enter it in the block’s settings — secrets stay in each engineer’s Keychain."
+                "The “\(block)” block needs the secret setting \(setting) on this Mac. Enter it in the block’s settings — secrets stay in each engineer’s Keychain."
             case .maskedSecretSetting(let block, let setting):
-                "The “\(block)” block’s “\(setting)” secret holds only asterisks: that’s how Jamf shows a hidden value, such as a Wi-Fi password in a Blueprint. Enter the real value in the block’s settings, then preview again."
+                "The “\(block)” block’s secret setting \(setting) holds only asterisks: that’s how Jamf shows a hidden value, such as a Wi-Fi password in a Blueprint. Enter the real value in the block’s settings, then preview again."
             case .missingAdoptedSecret(let name):
                 "The adopted configuration needs the secret setting “\(AdoptedSecretSettings.title(name))”, which is kept in the Keychain of the Mac that adopted it. Enter it on this Mac in the tenant’s Overview, under Adopted secret settings."
             case .previewInProgress:

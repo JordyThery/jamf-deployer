@@ -21,6 +21,25 @@ struct FeedbackAndUndoTests {
 
     // MARK: A tenant record that couldn't be written
 
+    @Test("Preview names a missing or masked secret setting by its title, by its key only without one")
+    func secretSettingsAreNamedByTitle() {
+        let captured = TenantDeployService.secretSettingLabel(
+            title: "“Password” in Blueprint “Wi-Fi Blueprint”", key: "secret_wi_fi_blueprint_password")
+        #expect(captured == "“Password” in Blueprint “Wi-Fi Blueprint”")
+        #expect(TenantDeployService.secretSettingLabel(title: "API token", key: "api_token") == "“API token”")
+        #expect(TenantDeployService.secretSettingLabel(title: nil, key: "api_token") == "“api_token”")
+        #expect(TenantDeployService.secretSettingLabel(title: "  ", key: "api_token") == "“api_token”")
+
+        let missing = TenantDeployService.DeployError.missingSecretSetting(block: "jtktest-wifi", setting: captured)
+        #expect(missing.errorDescription == "The “jtktest-wifi” block needs the secret setting “Password” in Blueprint “Wi-Fi Blueprint” on this Mac. Enter it in the block’s settings — secrets stay in each engineer’s Keychain.")
+        let masked = TenantDeployService.DeployError.maskedSecretSetting(block: "jtktest-wifi", setting: captured)
+        let maskedText = masked.errorDescription ?? ""
+        #expect(maskedText.hasPrefix("The “jtktest-wifi” block’s secret setting “Password” in Blueprint “Wi-Fi Blueprint” holds only asterisks"))
+        for text in [missing.errorDescription ?? "", maskedText] {
+            #expect(!text.contains("secret_wi_fi_blueprint_password"))
+        }
+    }
+
     @Test("A failed write is kept for the window, and Try Again clears it once the write works")
     func saveFailureIsReportedAndCleared() throws {
         let (store, root) = makeStore("save-failure")
