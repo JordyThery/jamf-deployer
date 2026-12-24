@@ -1,38 +1,18 @@
 # Changelog
 
-## Unreleased
+## 1.4.0 — 2026-12-24
 
-- Quitting while a deploy, a state move, a tenant removal or a move of tenants to their own repository runs now asks first and waits until it has finished, so no object is left in Jamf without a record and no tenant stays locked. Quitting during a preview or a check asks before stopping it.
-- Joining a team space that stops part way no longer leaves a tenant’s state behind: joining again moves it. Joining, leaving and creating a team space wait until a running preview, check, deploy or state move has finished.
-- Creating a team space or exporting to a repository no longer fails when the Git server prints a warning, for example a redirected address or a sign-in banner.
-- When a tenant’s recovery passphrase is entered on another Mac, Update Client Secret checks that it opens the tenant’s deployment state before saving it. A mistyped passphrase is no longer kept.
-- Cancel in the first seconds of a preview or check now stops it straight away, instead of leaving the tenant busy until the plan finishes.
-- In a team space, Deploy asks for a new preview when the tenant’s blocks or pending removals changed after the preview, for example by a teammate, instead of applying the older plan and clearing their change.
-- When a teammate removes a tenant from the team space, the next sync removes that tenant’s client secret or password and secret settings from this Mac’s Keychain. Its encrypted state backups and their passphrase stay.
-- Adopt keeps a secret with a backslash, a quote, a tab, `${` or several lines exactly as it is in Jamf. Before, the Keychain could get the escaped text, and the next deploy wrote that into Jamf.
-- Capture with “Choose scope and category per tenant” stops with an explanation when the export scopes objects to both Jamf Pro groups and Platform device groups, instead of making a block whose previews fail.
-- Exported repositories: a queued Plan no longer cancels an Apply, Restore or Destroy waiting for the same tenant. The README and pull request template say that a merge applies a fresh plan, so Plan should run again right before merging.
-- The check before every store commit also finds passwords given as a command-line flag (`sysadminctl`, `jamf createAccount`, `security unlock-keychain`), in an address (`https://user:password@…`, `//user:password@server`), in `<password>` elements, in API key headers, and in script variables declared with `local`, `readonly`, `declare` or `typeset`.
-- A number setting such as `.5` or `5.` now gets the “needs a number” message instead of stopping Preview with an engine error.
-- Export as Terraform no longer gives a tenant a folder name ending in `-plan`, which would share another tenant’s plan Environment; the exported `new-tenant.sh` refuses such names too.
-- **OpenTofu 1.13.12 is built in** (was 1.13.10). It includes security fixes.
-- Exported repositories check the state backend they download against a checksum stored in the repository, and use Terraform 1.16.6 unless `TERRAFORM_VERSION` says otherwise (before: the latest Terraform).
-- A refused sign-in now says plainly that the client ID or secret (or the username or password) isn’t accepted; the server’s technical answer is in the activity log.
-- Settings › Connections refuses a server address with a username or password in it, and the activity log no longer shows that part of an address.
-- Edit › Undo (⌘Z) and Redo now work for baseline changes: selecting blocks, applying a preset, removing or releasing a block, and the scope and category pickers. Once the tenant has been deployed since, Undo leaves it as it is.
-- When a tenant’s changes can’t be saved, a bar at the bottom of the window says so, with the reason and Try Again.
-- Building Blocks and the tenant page show why the building blocks couldn’t be loaded, with Try Again, instead of loading without end. Adopt and Export do the same when the list of object types can’t be read, and Adopt shows a spinner while it loads.
-- Day 0 Setup shows the reason when a step can’t be checked. When the API role isn’t allowed to read single sign-on, the Jamf Protect link or the Cloud Services Connection, it says so instead of showing the step as not set up.
-- Duplicate to My Blocks reports a copy that couldn’t be written and removes it, and says when the chosen folder can’t be used for your blocks.
-- Errors from Delete, Duplicate and Mark as Reviewed appear in the block’s window. Delete Block now moves the block folder to the Trash.
-- A secret block setting that the Keychain refuses to save shows a message under the field.
-- If joining a team space fails and this Mac’s own store can’t be put back, the message says where that store and its backup are and how to restore them.
-- Team Mode messages in Settings show whether they report a success or a failure.
-- The dashboard’s window title is now “Dashboard”, as in the sidebar and the View menu. Click a column heading to sort the dashboard or History.
-- The Needs Attention filter is also in the View menu, as Show Only Tenants That Need Attention. When nothing matches a search or the filter, the dashboard says so.
-- Adopt, Add a Custom Object, both app pickers and Export as Terraform can be resized.
-- VoiceOver: results and errors are announced (Day 0 steps, Team Mode, export, Force Unlock, Adopt, Roll Out, the demo catalog, preflight in the Connect wizard); section titles are headings; each preflight and Day 0 row reads as one item, name first; row buttons say which app, block or source they act on.
-- Column headings, the Export types and other labels use consistent title-style capitalization.
+- Quitting while a deploy, a state move, a tenant removal or a move to a tenant’s own repository runs now asks first and waits until it has finished, so no object is left in Jamf without a record and no tenant stays locked. Quitting during a preview or a check asks before stopping it.
+- Team spaces: Deploy asks for a new preview when a teammate changed the tenant’s blocks or pending removals after your preview, instead of applying the older plan. A join that stops part way no longer leaves a tenant’s state behind, and joining, leaving and creating a team space wait until running work has finished. When a teammate removes a tenant, the next sync removes its secrets from this Mac’s Keychain.
+- Adopt keeps a secret with a backslash, a quote, a tab, `${` or several lines exactly as it is in Jamf, so the next deploy no longer writes escaped text.
+- A recovery passphrase entered on another Mac is checked against the tenant’s deployment state before it is saved.
+- **OpenTofu 1.13.12 is built in** (was 1.13.10), with security fixes. Exported repositories check the state backend they download against a checksum, use Terraform 1.16.6 by default, and a queued Plan no longer cancels a waiting Apply, Restore or Destroy.
+- The check before every store commit finds more passwords: in command-line flags, in addresses, in `<password>` elements, in API key headers and in script variables declared with `local`, `readonly`, `declare` or `typeset`.
+- A refused sign-in says plainly that the credentials aren’t accepted. Settings › Connections refuses a server address with a username or password in it, and the activity log no longer shows that part.
+- Problems are shown where they happen, with Try Again where it helps: changes that couldn’t be saved, building blocks or object types that couldn’t be loaded, Day 0 steps the API role can’t read, and failed Delete, Duplicate, Mark as Reviewed or Keychain saves. Delete Block moves the block to the Trash.
+- Smaller fixes: Cancel stops a preview or check straight away; creating a team space or exporting no longer fails on a Git server warning; a number setting such as `.5` gets the “needs a number” message; Export as Terraform and `new-tenant.sh` refuse folder names ending in `-plan`; Capture explains why it stops when an export scopes to both Jamf Pro groups and Platform device groups.
+- Interface: Edit › Undo and Redo for baseline changes; the dashboard window is titled “Dashboard”; click a column heading to sort the dashboard or History; View › Show Only Tenants That Need Attention; a message when nothing matches; more dialogs can be resized; consistent title-style capitalization.
+- VoiceOver: results and errors are announced, section titles are headings, each preflight and Day 0 row reads as one item, and row buttons say what they act on.
 
 ## 1.3.4 — 2026-12-03
 
