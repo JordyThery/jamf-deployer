@@ -5,7 +5,7 @@ import JTKitUITestSupport
 /// The full live UI suite: the app's functions end to end against the
 /// release check's two disposable tenants (jamf-test-a, jamf-test-b), under
 /// JTKit's live-check switch. Long (an hour or more): run only when the
-/// owner asks for it, through the release check (see Scripts/release-check.sh,
+/// owner asks for it by name, through the release check (see Scripts/release-check.sh,
 /// `JD_LIVE_FULL=1`), one test at a time with `--only`.
 ///
 /// Every object is named with the run's prefix and is one the release
