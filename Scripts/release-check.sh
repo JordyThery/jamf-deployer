@@ -8,7 +8,7 @@
 #     (tests the check itself; never part of a release check)
 #
 #   JD_LIVE_FULL=1 Scripts/release-check.sh --only <LiveFullUITests test>
-#     (the full live UI suite, one test at a time; the whole suite only when the owner asks)
+#     (the full live UI suite, one test at a time; only when the owner asks)
 #
 # Tenants are roles on the local allow-list (never named here): jamf-test-a
 # over the Jamf Pro API (and its Jamf Platform API connection, for the full
