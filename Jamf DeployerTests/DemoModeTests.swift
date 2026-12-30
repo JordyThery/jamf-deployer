@@ -5,7 +5,7 @@ import JamfDeployerCore
 import JTKit
 @testable import Jamf_Deployer
 
-// ROADMAP step 10: demo mode runs the Connect wizard's checks, Day 0, the
+// Demo mode runs the Connect wizard's checks, Day 0, the
 // lookups and Check for Changes against JTKit's demo servers, shows a fixed
 // plan, and never starts OpenTofu, jamformer or git, nor touches the real
 // store or the Keychain.

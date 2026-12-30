@@ -1,7 +1,7 @@
 import XCTest
 import JTKitUITestSupport
 
-/// The release check's UI smoke tests (JTKit ROADMAP step 11), in demo mode:
+/// The release check's UI smoke tests ("Testing" in JTKit's CLAUDE.md), in demo mode:
 /// the same answers every run, no tenant, nothing saved. Run one at a time by
 /// `Scripts/release-check.sh`; minutes, not hours.
 final class DemoSmokeUITests: DeployerUITestCase {

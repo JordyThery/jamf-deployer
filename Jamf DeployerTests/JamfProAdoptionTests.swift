@@ -5,7 +5,7 @@ import JTKit
 import JTKitTestSupport
 @testable import Jamf_Deployer
 
-// ROADMAP step 7: privileges from JTKit's table, wording for direct Jamf Pro
+// Privileges from JTKit's table, wording for direct Jamf Pro
 // tenants, JTKit's Jamf Pro page reader and version call, and Classic API
 // error pages in the engine's text made readable.
 

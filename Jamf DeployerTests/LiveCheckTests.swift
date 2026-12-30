@@ -5,7 +5,7 @@ import JTKit
 import JTKitLiveCheck
 @testable import Jamf_Deployer
 
-// Live checks (JTKit ROADMAP step 11), run only by Scripts/release-check.sh,
+// Live checks ("Testing" in JTKit's CLAUDE.md), run only by Scripts/release-check.sh,
 // which switches them on (JTKIT_LIVE=1) and passes the credentials it read
 // from the login Keychain. ⌘U skips them. Tenants are named by role only:
 // jamf-test-a over the Jamf Pro API (user account), jamf-test-b over the

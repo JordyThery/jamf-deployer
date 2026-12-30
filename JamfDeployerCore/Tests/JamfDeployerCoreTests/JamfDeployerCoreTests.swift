@@ -2607,7 +2607,7 @@ struct DeleteOrderRetryTests {
     }
 }
 
-/// ROADMAP step 7: a direct Jamf Pro tenant has no region and no Jamf
+/// A direct Jamf Pro tenant has no region and no Jamf
 /// Account, and a user account no client secret.
 struct ErrorTranslationConnectionTests {
     private let unauthorized = "Error: API request failed with status 401 Unauthorized"
