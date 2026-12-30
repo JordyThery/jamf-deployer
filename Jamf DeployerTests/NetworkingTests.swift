@@ -5,7 +5,7 @@ import JTKit
 import JTKitTestSupport
 @testable import Jamf_Deployer
 
-// ROADMAP step 5: the API client on JTKit's networking, one client per
+// The API client on JTKit's networking, one client per
 // tenant, the six Keychain items on JTKit's store, and engine output
 // cleaned before it is logged or written.
 
