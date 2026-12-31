@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.1 — 2026-12-31
 
 - OpenTofu 1.13.14 is built in, with a security fix: while a downloaded module is being installed, it can no longer read other files on your Mac.
 
