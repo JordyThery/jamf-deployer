@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- OpenTofu 1.13.14 is built in, with a security fix: while a downloaded module is being installed, it can no longer read other files on your Mac.
+
 ## 1.5.0 — 2026-12-24
 
 - OpenTofu 1.13.13, jamfplatform 1.13.0 and jamformer 0.8.0 are built in, and Capture and Adopt use Terraform 1.17.3. New exported repositories use Terraform 1.17.3 by default.
