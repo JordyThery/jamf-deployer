@@ -8,8 +8,13 @@ The app’s own requests identify it to Jamf by name and version; deploys, Previ
 - ADE `.p7m` / Apps and Books `.vpptoken` uploads and Protect registration in Day 0 — wired and spec-verified, needing real Apple/Protect artifacts to fire for the first time.
 - Jamf Pro below 11.31 — no such tenant to test the degradation path.
 
+## New in 1.5.1, live-verified on 2026-12-31
+- OpenTofu 1.13.14, which replaces 1.13.13 for its security fix ([GHSA-9jm2-7fph-28cr](https://github.com/opentofu/opentofu/security/advisories/GHSA-9jm2-7fph-28cr)), on two test tenants, one over the Jamf Pro API and one over the Jamf Platform API: deploy, Check for Changes clean and finding a change, the deploy that reverts it, and removal. Over the Jamf Platform API also a recovered import previewing as an adopt (1 adopt, 0 create), Fix Disk Permissions still refused at plan time (Jamf Pro 11.36.0 beta), adopting an object, Restore Baseline, Keep This Change, and a block captured from another tenant and previewed without deploying it.
+- Its plan JSON and streamed output are the same as 1.13.13’s, compared on test resources that don’t touch Jamf.
+
 ## New in 1.5.1, not yet tried live
-- OpenTofu 1.13.14 replaces 1.13.13 for its security fix ([GHSA-9jm2-7fph-28cr](https://github.com/opentofu/opentofu/security/advisories/GHSA-9jm2-7fph-28cr)), which concerns modules downloaded from elsewhere; the app’s own workspaces use local copies of the blocks. Its plan JSON and streamed output are the same as 1.13.13’s for previews, checks, deploys, failed deploys, imports and removals of test resources that don’t touch Jamf, and the built-in blocks validate the same with the bundled engine plugins. No deploy to a Jamf tenant has run on it yet.
+- The security fix itself: it concerns modules a block downloads from elsewhere. The app’s own workspaces use local copies of the blocks, and no block with a downloaded module was tried.
+- State written by 1.5.0 (OpenTofu 1.13.13) opened in 1.5.1, and Team Mode on OpenTofu 1.13.14.
 
 ## New in 1.5.0, live-verified on 2026-12-24
 - OpenTofu 1.13.13, jamfplatform 1.13.0 and jamformer 0.8.0, with Terraform 1.17.3 for Capture and Adopt, on two test tenants: deploy, Check for Changes clean and finding a change, the deploy that reverts it, removal, a recovered import previewing as an adopt (1 adopt, 0 create), and Fix Disk Permissions still refused at plan time (Jamf Pro 11.36.0 beta).
