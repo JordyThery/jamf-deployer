@@ -23,6 +23,9 @@ if [ ! -x "${SRC}/Vendor/opentofu/bin/tofu" ]; then
   exit 1
 fi
 
+# Vendor/ is outside Git: it can hold older tools than fetch.sh pins.
+"${SRC}/Scripts/check-engine-versions.sh" "${SRC}" "${CONFIGURATION:-}"
+
 mkdir -p "${RESOURCES}/Vendor/opentofu/bin"
 cp -f "${SRC}/Vendor/opentofu/bin/tofu" "${RESOURCES}/Vendor/opentofu/bin/tofu"
 cp -f "${SRC}/Vendor/opentofu/bin/LICENSE" "${RESOURCES}/Vendor/opentofu/bin/LICENSE"
