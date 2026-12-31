@@ -93,11 +93,14 @@ struct AppCatalogPickerView: View {
                         }
                     }
                 if !searchText.isEmpty {
-                    Button("Clear", systemImage: "xmark.circle.fill") {
+                    Button {
                         searchText = ""
                         search()
+                    } label: {
+                        Label("Clear", systemImage: "xmark.circle.fill")
+                            .labelStyle(.iconOnly)
+                            .smallIconHitArea()
                     }
-                    .labelStyle(.iconOnly)
                     .accessibilityLabel("Clear Search")
                     .help("Clear the search")
                     .buttonStyle(.plain)
@@ -190,10 +193,13 @@ struct AppCatalogPickerView: View {
                                 Text(app.titleName)
                                     .font(.body.weight(.medium))
                                 Spacer()
-                                Button("Remove", systemImage: "xmark.circle") {
+                                Button {
                                     apps.removeAll { $0.titleName == app.titleName }
+                                } label: {
+                                    Label("Remove", systemImage: "xmark.circle")
+                                        .labelStyle(.iconOnly)
+                                        .smallIconHitArea()
                                 }
-                                .labelStyle(.iconOnly)
                                 .accessibilityLabel("Remove \(app.titleName)")
                                 .help("Remove \(app.titleName)")
                                 .buttonStyle(.plain)

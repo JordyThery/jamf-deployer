@@ -3,6 +3,7 @@
 ## 1.5.1 — 2026-12-31
 
 - OpenTofu 1.13.14 is built in, with a security fix: while a downloaded module is being installed, it can no longer read other files on your Mac.
+- The small buttons that remove an app in the app pickers, remove a block when capturing separate blocks, and clear the App Catalog search are easier to click.
 
 ## 1.5.0 — 2026-12-24
 
