@@ -520,7 +520,7 @@ struct TenantDetailView: View {
         if tenant.lastDeploy == nil {
             return "\(subject) staged. Preview Changes brings \(adoptedCount + blockCount == 1 ? "it" : "them") under management; nothing is recreated."
         }
-        return "\(subject) managed by this app. Check for Changes compares them with Jamf, and you can keep or undo any change made there. Adopted objects need no building block."
+        return "\(subject) managed by this app. Check for Changes compares \(adoptedCount + blockCount == 1 ? "it" : "them") with Jamf, and you can keep or undo any change made there. Adopted objects need no building block."
     }
 
     private func indicator(for outcome: PreflightCheck.Outcome) -> StatusIndicator {

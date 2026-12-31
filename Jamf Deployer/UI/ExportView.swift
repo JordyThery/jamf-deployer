@@ -708,6 +708,7 @@ struct ExportView: View {
                         removeGroup(group.id)
                     } label: {
                         Image(systemName: "minus.circle")
+                            .smallIconHitArea()
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Remove \(group.name.isEmpty ? group.blockID : group.name)")

@@ -1,12 +1,15 @@
 # Jamf Deployer — status, limitations and uncertainties
 
-As of 1.5.0 (24 December 2026). What the app can’t do yet, and what has and hasn’t been tried against real tenants. Changes are listed in [CHANGELOG.md](../CHANGELOG.md).
+As of 1.5.1 (31 December 2026). What the app can’t do yet, and what has and hasn’t been tried against real tenants. Changes are listed in [CHANGELOG.md](../CHANGELOG.md).
 
 The app’s own requests identify it to Jamf by name and version; deploys, Previews and captures still identify as the bundled engine plugins and jamformer, which can’t add the app’s name yet. The demo catalog is at 1.2.1 (2026-12-24, published with the app’s 1.5.0; it needs the app 1.3.0 or later): it lists the permissions jamfplatform 1.12.0 and later need for its Check-in & Inventory and Categories blocks, and its blocks validate against jamfplatform 1.13.0.
 
 ## Never exercised live (schema-verified, validated, but unapplied)
 - ADE `.p7m` / Apps and Books `.vpptoken` uploads and Protect registration in Day 0 — wired and spec-verified, needing real Apple/Protect artifacts to fire for the first time.
 - Jamf Pro below 11.31 — no such tenant to test the degradation path.
+
+## New in 1.5.1, not yet tried live
+- OpenTofu 1.13.14 replaces 1.13.13 for its security fix ([GHSA-9jm2-7fph-28cr](https://github.com/opentofu/opentofu/security/advisories/GHSA-9jm2-7fph-28cr)), which concerns modules downloaded from elsewhere; the app’s own workspaces use local copies of the blocks. Its plan JSON and streamed output are the same as 1.13.13’s for previews, checks, deploys, failed deploys, imports and removals of test resources that don’t touch Jamf, and the built-in blocks validate the same with the bundled engine plugins. No deploy to a Jamf tenant has run on it yet.
 
 ## New in 1.5.0, live-verified on 2026-12-24
 - OpenTofu 1.13.13, jamfplatform 1.13.0 and jamformer 0.8.0, with Terraform 1.17.3 for Capture and Adopt, on two test tenants: deploy, Check for Changes clean and finding a change, the deploy that reverts it, removal, a recovered import previewing as an adopt (1 adopt, 0 create), and Fix Disk Permissions still refused at plan time (Jamf Pro 11.36.0 beta).

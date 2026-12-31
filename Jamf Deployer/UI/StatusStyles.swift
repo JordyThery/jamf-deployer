@@ -58,6 +58,16 @@ extension LabelStyle where Self == TintedIconLabelStyle {
     }
 }
 
+extension View {
+    /// The label of a small icon-only button: at least the 20 by 20 points
+    /// the Human Interface Guidelines ask of a control on the Mac, clickable
+    /// all over instead of only on the symbol.
+    func smallIconHitArea() -> some View {
+        frame(minWidth: 20, minHeight: 20)
+            .contentShape(Rectangle())
+    }
+}
+
 /// One side of a field change: "− before" or "+ after", in the readable
 /// label color on a light red or green wash, so the text keeps its contrast
 /// and the sign, not only the color, says which side it is.

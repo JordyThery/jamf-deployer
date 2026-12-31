@@ -221,10 +221,13 @@ struct AppStorePickerView: View {
                                 Text(app.name)
                                     .font(.body.weight(.medium))
                                 Spacer()
-                                Button("Remove", systemImage: "xmark.circle") {
+                                Button {
                                     apps.removeAll { $0.adamID == app.adamID }
+                                } label: {
+                                    Label("Remove", systemImage: "xmark.circle")
+                                        .labelStyle(.iconOnly)
+                                        .smallIconHitArea()
                                 }
-                                .labelStyle(.iconOnly)
                                 .accessibilityLabel("Remove \(app.name)")
                                 .help("Remove \(app.name)")
                                 .buttonStyle(.plain)
